@@ -32,12 +32,13 @@ COLUMNS = [
     "split_requests_sent", "orders_placed", "order_total_rs", "money_saved_vs_regular_rs",
     "fb_would_use_1to5", "fb_favourite_feature", "fb_rate_set_limit", "fb_rate_pick_confidence",
     "fb_rate_cheapest_way", "fb_rate_better_together", "fb_would_recommend", "fb_missing_or_comment",
-    "feedback_submitted_ist", "activity_trail",
+    "feedback_submitted_ist", "activity_trail", "fb_source", "fb_prompts_shown", "fb_prompts_dismissed",
 ]
 LIST_FIELDS = {"screens_visited", "search_queries", "example_chips_tapped", "dishes_viewed", "portions_chosen",
                "items_added", "routes_chosen", "campus_drop_slots", "group_items"}
 COUNT_FIELDS = {"total_taps", "searches_count", "budget_warnings_seen", "hangout_searches", "tables_reserved",
-                "split_requests_sent", "orders_placed"}
+                "split_requests_sent", "orders_placed",
+                "fb_prompts_shown", "fb_prompts_dismissed"}
 
 
 def _now():

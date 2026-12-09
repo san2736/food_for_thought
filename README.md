@@ -16,7 +16,7 @@ Every tap and the feedback form are logged to a **Google Sheet, one row per user
 | 2. Pick with confidence | Student ratings and reviews, half or full portions, hangout tables with café slow-hour student prices |
 | 3. Cheapest way | For every dish: regular delivery vs **Campus Drop** (batched slot to a campus drop point) vs **pick up** vs **dine in**, with the cheapest highlighted and the savings shown |
 | 4. Better together | Group order: add friends, order from different restaurants, one Campus Drop slot, auto split bill, UPI requests (simulated) |
-| Feedback | Would you use it (1–5), favourite feature, rating for each layer, recommend?, comments |
+| Feedback | A 30-second **pop-up** (stars, most useful part, one change) appears right after a tester's first order, or after about 12 taps. It can be postponed ("Maybe later"), comes back after about 15 more taps, and shows at most 3 times. A sticky **"⭐ Rate this idea"** bar stays at the bottom until they submit. The full form (Review tab) has the detailed ratings. |
 
 "Demo controls" on the home screen let testers pretend it's 8 AM, 1 PM, 4 PM, 9 PM or 1 AM, to see Campus Drop slots,
 café slow hours and late-night options.
@@ -76,7 +76,7 @@ campus_drop_slots, drop_point, budget_per_meal, budget_per_month, budget_warning
 hangout_searches, tables_reserved, group_created, group_size, group_items, split_requests_sent, orders_placed,
 order_total_rs, money_saved_vs_regular_rs, fb_would_use_1to5, fb_favourite_feature, fb_rate_set_limit,
 fb_rate_pick_confidence, fb_rate_cheapest_way, fb_rate_better_together, fb_would_recommend, fb_missing_or_comment,
-feedback_submitted_ist, activity_trail`
+feedback_submitted_ist, activity_trail, fb_source (popup / full form), fb_prompts_shown, fb_prompts_dismissed`
 
 `activity_trail` is a time-stamped list of every tap, for example `14:02:11 search: ₹200, 90 minutes | 14:02:30 add_to_cart: ...`.
 

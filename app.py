@@ -52,6 +52,10 @@ div[class*="st-key-ex_"], div[class*="st-key-ex_"] .stButton, div[class*="st-key
   {{width: auto !important;}}
 [data-testid="stHeaderActionElements"], .stMarkdown a.anchor-link {{display: none !important;}}
 .st-key-navbar button {{font-size:0.72rem; padding: 0.3rem 0.1rem; border-radius: 10px;}}
+.st-key-fbbar {{position: fixed; bottom: 0; left: 0; right: 0; z-index: 999; background: #fff; max-width: 460px;
+  margin: 0 auto; padding: 8px 12px 12px; box-shadow: 0 -4px 14px rgba(0,0,0,0.08); border-radius: 16px 16px 0 0;}}
+.st-key-fbbar button {{background: #282C3F !important; color: #fff !important; border: none !important;}}
+.block-container {{padding-bottom: 6rem !important;}}
 .st-key-navbar {{position: sticky; top: 0; z-index: 99; background: white; padding: 4px 0 6px;}}
 </style>
 """
@@ -62,7 +66,8 @@ st.markdown(CSS, unsafe_allow_html=True)
 def init_state():
     d = dict(page="login", nickname="", verified=False, query="", parsed=None, sel=None, cart=[], orders=[],
              meal_budget=150, month_budget=4000, spent_before=2150, drop_point=DROP_POINTS[1], demo_hour=None,
-             only_in_budget=False, group=None, last_saved=0, feedback_done=False)
+             only_in_budget=False, group=None, last_saved=0, feedback_done=False, fb_prompts=0, fb_next_tap=12,
+             force_fb=False)
     for k, v in d.items():
         st.session_state.setdefault(k, v)
 
@@ -427,6 +432,7 @@ def place_order(total, reg, group=False):
     S.last_order = order
     S.cart = []
     r = al._rec()
+    S.force_fb = not S.feedback_done
     al.log("place_order", f"{rupees(total)}{' (group)' if group else ''}", orders_placed=1,
            order_total_rs=int(r.get("order_total_rs") or 0) + int(total),
            money_saved_vs_regular_rs=int(r.get("money_saved_vs_regular_rs") or 0) + int(max(reg - total, 0)),
@@ -654,7 +660,7 @@ def page_feedback():
                fb_would_use_1to5=use, fb_favourite_feature=fav, fb_rate_set_limit=r1, fb_rate_pick_confidence=r2,
                fb_rate_cheapest_way=r3, fb_rate_better_together=r4, fb_would_recommend=rec,
                fb_missing_or_comment=comment.strip(),
-               feedback_submitted_ist=al._now().strftime("%Y-%m-%d %H:%M:%S"))
+               feedback_submitted_ist=al._now().strftime("%Y-%m-%d %H:%M:%S"), fb_source="full form")
         S.feedback_done = True
         go("thanks")
         st.rerun()
@@ -688,6 +694,48 @@ def page_admin():
     st.download_button("Download as Excel", al.excel_bytes(df), "swiggy_campus_user_activity.xlsx", type="primary")
 
 
+# ------------------------------------------------------------------ feedback nudges
+MAX_PROMPTS = 3
+
+
+@st.dialog("⭐ Quick question · 30 seconds", dismissible=False)
+def quick_feedback():
+    st.markdown("We're testing whether students would actually want **Swiggy Campus mode**. Your honest answer helps a lot!")
+    st.markdown("**How likely are you to use it?**")
+    stars = st.feedback("stars", key=f"qf_stars_{S.fb_prompts}")
+    fav = st.selectbox("Most useful part so far", ["Not sure yet"] + FEATURES, key=f"qf_fav_{S.fb_prompts}")
+    change = st.text_input("One thing you'd change (optional)", key=f"qf_txt_{S.fb_prompts}", max_chars=300)
+    c1, c2 = st.columns(2)
+    if c1.button("Maybe later", key=f"qf_later_{S.fb_prompts}"):
+        al.log("feedback_popup_later", f"prompt {S.fb_prompts}", fb_prompts_dismissed=1)
+        st.rerun()
+    if c2.button("Submit", type="primary", key=f"qf_send_{S.fb_prompts}"):
+        if stars is None:
+            st.error("Tap the stars to rate first 🙂")
+            return
+        al.log("submit_feedback", f"popup: use={stars + 1}, fav={fav}", fb_would_use_1to5=stars + 1,
+               fb_favourite_feature=fav, fb_missing_or_comment=change.strip(), fb_source="popup",
+               feedback_submitted_ist=al._now().strftime("%Y-%m-%d %H:%M:%S"))
+        S.feedback_done = True
+        st.toast("Thank you! 🙏 You can add more detail anytime from the Review tab.")
+        st.rerun()
+
+
+def feedback_nudges():
+    if S.feedback_done or S.page in ("login", "verify", "feedback", "thanks"):
+        return
+    with st.container(key="fbbar"):
+        st.button("⭐ Rate this idea · takes 30 sec", key="fbbar_btn", on_click=go, args=("feedback",))
+    taps = al._rec()["total_taps"]
+    if S.fb_prompts < MAX_PROMPTS and (S.force_fb or taps >= S.fb_next_tap):
+        S.fb_prompts += 1
+        S.fb_next_tap = taps + 15
+        S.force_fb = False
+        al.log("feedback_popup_shown", "after order" if S.page == "order_done" else f"after {taps} taps",
+               fb_prompts_shown=1)
+        quick_feedback()
+
+
 # ------------------------------------------------------------------ router
 try:
     admin = st.query_params.get("admin")
@@ -703,3 +751,4 @@ else:
      "cart": page_cart, "order_done": page_order_done, "group": page_group, "budget": page_budget,
      "hangout": page_hangout, "plan": page_plan, "feedback": page_feedback, "thanks": page_thanks,
      }.get(S.page, page_home)()
+    feedback_nudges()
