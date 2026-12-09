@@ -104,9 +104,10 @@ class _Store:
 
     def _flush_local(self, batch):
         os.makedirs(os.path.dirname(LOCAL_FILE), exist_ok=True)
-        df = pd.read_excel(LOCAL_FILE, dtype=str) if os.path.exists(LOCAL_FILE) else pd.DataFrame(columns=COLUMNS)
-        df = df.reindex(columns=COLUMNS)
+        df = pd.read_excel(LOCAL_FILE, dtype=object) if os.path.exists(LOCAL_FILE) else pd.DataFrame(columns=COLUMNS)
+        df = df.reindex(columns=COLUMNS).astype(object)
         for uid, row in batch.items():
+            row = ["" if v is None else str(v) for v in row]
             if (df["user_id"] == uid).any():
                 df.loc[df["user_id"] == uid, COLUMNS] = row
             else:
@@ -141,7 +142,7 @@ class _Store:
         if self.mode == "google_sheet":
             df = pd.DataFrame(self.ws.get_all_records(expected_headers=COLUMNS))
         elif os.path.exists(LOCAL_FILE):
-            df = pd.read_excel(LOCAL_FILE, dtype=str)
+            df = pd.read_excel(LOCAL_FILE, dtype=object).fillna("")
         else:
             df = pd.DataFrame(columns=COLUMNS)
         return df.reindex(columns=COLUMNS)
