@@ -7,6 +7,7 @@ How it works
 - If no Google credentials are configured (e.g. running locally), rows go to logs/user_activity.xlsx.
 """
 import io
+import csv
 import os
 import re
 import threading
@@ -21,24 +22,29 @@ import streamlit as st
 IST = ZoneInfo("Asia/Kolkata")
 SHEET_TAB = "users"
 LOCAL_FILE = os.path.join(os.path.dirname(__file__), "logs", "user_activity.xlsx")
+REVIEWS_TAB = "reviews"
+REVIEW_COLUMNS = ["time", "nickname", "dish_id", "stars", "text"]
+LOCAL_REVIEWS_FILE = os.path.join(os.path.dirname(__file__), "logs", "reviews.csv")
 FLUSH_EVERY_SEC = 5
+REVIEWS_CACHE_SEC = 30
 
 COLUMNS = [
     "user_id", "nickname", "student_verified", "first_seen_ist", "last_active_ist", "minutes_in_app",
     "total_taps", "screens_visited", "searches_count", "search_queries", "example_chips_tapped",
     "dishes_viewed", "portions_chosen", "items_added", "routes_chosen", "campus_drop_slots", "drop_point",
-    "budget_per_meal", "budget_per_month", "budget_warnings_seen", "weekly_plan_used",
+    "legacy_budget_per_meal", "budget_per_month", "budget_warnings_seen", "weekly_plan_used",
     "hangout_searches", "tables_reserved", "group_created", "group_size", "group_items",
     "split_requests_sent", "orders_placed", "order_total_rs", "money_saved_vs_regular_rs",
     "fb_would_use_1to5", "fb_favourite_feature", "fb_rate_set_limit", "fb_rate_pick_confidence",
     "fb_rate_cheapest_way", "fb_rate_better_together", "fb_would_recommend", "fb_missing_or_comment",
-    "feedback_submitted_ist", "activity_trail", "fb_source", "fb_prompts_shown", "fb_prompts_dismissed",
+    "feedback_submitted_ist", "activity_trail", "fb_source", "fb_prompts_shown", "legacy_fb_prompts_dismissed",
+    "college", "dish_reviews",
 ]
 LIST_FIELDS = {"screens_visited", "search_queries", "example_chips_tapped", "dishes_viewed", "portions_chosen",
                "items_added", "routes_chosen", "campus_drop_slots", "group_items"}
 COUNT_FIELDS = {"total_taps", "searches_count", "budget_warnings_seen", "hangout_searches", "tables_reserved",
                 "split_requests_sent", "orders_placed",
-                "fb_prompts_shown", "fb_prompts_dismissed"}
+                "fb_prompts_shown"}
 
 
 def _now():
@@ -106,6 +112,10 @@ class _Store:
     def _flush_local(self, batch):
         os.makedirs(os.path.dirname(LOCAL_FILE), exist_ok=True)
         df = pd.read_excel(LOCAL_FILE, dtype=object) if os.path.exists(LOCAL_FILE) else pd.DataFrame(columns=COLUMNS)
+        if "budget_per_meal" in df.columns and "legacy_budget_per_meal" not in df.columns:
+            df = df.rename(columns={"budget_per_meal": "legacy_budget_per_meal"})
+        if "fb_prompts_dismissed" in df.columns and "legacy_fb_prompts_dismissed" not in df.columns:
+            df = df.rename(columns={"fb_prompts_dismissed": "legacy_fb_prompts_dismissed"})
         df = df.reindex(columns=COLUMNS).astype(object)
         for uid, row in batch.items():
             row = ["" if v is None else str(v) for v in row]
@@ -152,6 +162,142 @@ class _Store:
 @st.cache_resource
 def get_store():
     return _Store()
+
+
+class _ReviewStore:
+    """Shared review rows stored in the reviews worksheet or a local CSV fallback."""
+
+    def __init__(self, local_file=LOCAL_REVIEWS_FILE, connect=True):
+        self.local_file = local_file
+        self.lock = threading.RLock()
+        self.mode, self.ws, self.error = "local", None, ""
+        self._cached_reviews = None
+        self._cached_at = 0.0
+        if connect:
+            self._connect()
+
+    def _connect(self):
+        try:
+            creds = dict(st.secrets["gcp_service_account"])
+            sheet_url = st.secrets["sheet"]["url"]
+        except Exception:
+            return
+        try:
+            import gspread
+            gc = gspread.service_account_from_dict(creds)
+            sh = gc.open_by_url(sheet_url)
+            try:
+                ws = sh.worksheet(REVIEWS_TAB)
+            except gspread.WorksheetNotFound:
+                ws = sh.add_worksheet(REVIEWS_TAB, rows=2000, cols=len(REVIEW_COLUMNS))
+            if ws.row_values(1) != REVIEW_COLUMNS:
+                ws.update(range_name=f"A1:{_col_letter(len(REVIEW_COLUMNS))}1",
+                          values=[REVIEW_COLUMNS])
+            self.ws, self.mode = ws, "google_sheet"
+        except Exception as e:
+            self.mode, self.error = "local", f"Google Sheet review connection failed: {e}"
+
+    @staticmethod
+    def _normalise(row):
+        stars = row.get("stars", "")
+        try:
+            stars = int(stars) if stars not in ("", None) else None
+        except (TypeError, ValueError):
+            stars = None
+        if stars is not None and not 1 <= stars <= 5:
+            stars = None
+        return {
+            "time": str(row.get("time", "") or ""),
+            "nickname": str(row.get("nickname", "") or ""),
+            "dish_id": str(row.get("dish_id", "") or ""),
+            "stars": stars,
+            "text": str(row.get("text", "") or ""),
+        }
+
+    def _read_local(self):
+        if not os.path.exists(self.local_file):
+            return []
+        with open(self.local_file, newline="", encoding="utf-8-sig") as file:
+            return [self._normalise(row) for row in csv.DictReader(file)]
+
+    def _append_local(self, review):
+        os.makedirs(os.path.dirname(self.local_file), exist_ok=True)
+        needs_header = not os.path.exists(self.local_file) or os.path.getsize(self.local_file) == 0
+        try:
+            with open(self.local_file, "a", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, fieldnames=REVIEW_COLUMNS)
+                if needs_header:
+                    writer.writeheader()
+                writer.writerow(review)
+        except (OSError, csv.Error) as e:
+            raise OSError(f"Could not save the review locally: {e}") from e
+
+    def save(self, nickname, dish_id, stars, text):
+        nickname = str(nickname).strip()
+        dish_id = str(dish_id).strip()
+        text = str(text or "").strip()
+        if not nickname or not dish_id:
+            raise ValueError("A nickname and dish ID are required to save a review.")
+        if stars is not None:
+            stars = int(stars)
+            if not 1 <= stars <= 5:
+                raise ValueError("Review stars must be between 1 and 5.")
+        if stars is None and not text:
+            raise ValueError("A review must include a rating or written text.")
+        review = {
+            "time": _now().strftime("%Y-%m-%d %H:%M:%S"),
+            "nickname": nickname,
+            "dish_id": dish_id,
+            "stars": stars if stars is not None else "",
+            "text": text,
+        }
+        with self.lock:
+            if self.mode == "google_sheet":
+                try:
+                    self.ws.append_row([review[column] for column in REVIEW_COLUMNS],
+                                       value_input_option="RAW")
+                except Exception as e:
+                    self.error = f"Google Sheet review write failed; saved locally: {e}"
+                    self._append_local(review)
+                else:
+                    self.error = ""
+            else:
+                self._append_local(review)
+            self._cached_reviews = None
+        return review
+
+    def read_all(self):
+        with self.lock:
+            now = time.monotonic()
+            if (self._cached_reviews is not None
+                    and now - self._cached_at < REVIEWS_CACHE_SEC):
+                return [dict(review) for review in self._cached_reviews]
+
+            reviews = []
+            if self.mode == "google_sheet":
+                try:
+                    records = self.ws.get_all_records(expected_headers=REVIEW_COLUMNS)
+                    reviews.extend(self._normalise(record) for record in records)
+                    self.error = ""
+                except Exception as e:
+                    self.error = f"Google Sheet review read failed; using local reviews: {e}"
+            reviews.extend(self._read_local())
+            self._cached_reviews = reviews
+            self._cached_at = now
+            return [dict(review) for review in reviews]
+
+
+@st.cache_resource
+def get_review_store():
+    return _ReviewStore()
+
+
+def save_review(nickname, dish_id, stars, text):
+    return get_review_store().save(nickname, dish_id, stars, text)
+
+
+def reviews_for_dish(dish_id):
+    return [review for review in get_review_store().read_all() if review["dish_id"] == dish_id]
 
 
 # ---------- per-session API ----------
