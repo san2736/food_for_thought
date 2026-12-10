@@ -1,12 +1,10 @@
 """Fictional campus restaurants, dishes and student reviews for the Swiggy Campus concept prototype.
 All names, prices and reviews are made up for demonstration."""
 
-# type: canteen | restaurant | cafe
+# type: restaurant | cafe
 # open/close in 24h hours; close > 24 means open past midnight (e.g. 27 = 3 AM)
 # partner = "Campus Price partner": student tab shows the in-store price
 RESTAURANTS = {
-    "r1": dict(name="Campus Canteen (Block A)", cuisine="Canteen meals", type="canteen", dist=0.1,
-               open=8, close=18, partner=True, dine_in=True, pickup=True, campus_drop=True),
     "r2": dict(name="Bombay Tiffin Co.", cuisine="Thali, home-style", type="restaurant", dist=0.8,
                open=10, close=23, partner=True, dine_in=False, pickup=True, campus_drop=True),
     "r3": dict(name="Kathi Roll Corner", cuisine="Rolls, wraps", type="restaurant", dist=0.6,
@@ -35,14 +33,6 @@ RESTAURANTS = {
 # rating = average student rating; n = number of student ratings; prep = minutes
 # meal tags help the smart search ("breakfast", "lunch", "dinner", "snack", "late")
 DISHES = {
-    "d1": dict(rest="r1", name="Veg Thali (Canteen)", veg=True, price=70, half=45, rating=4.1, n=412, prep=5,
-               meal=["lunch", "dinner"], tags=["Filling", "Value for money"]),
-    "d2": dict(rest="r1", name="Masala Dosa", veg=True, price=55, half=None, rating=4.0, n=233, prep=8,
-               meal=["breakfast", "lunch", "snack"], tags=["Quick", "Crispy"]),
-    "d3": dict(rest="r1", name="Poha + Chai", veg=True, price=35, half=None, rating=4.2, n=518, prep=4,
-               meal=["breakfast", "snack"], tags=["Morning favourite", "Cheap"]),
-    "d4": dict(rest="r1", name="Egg Curry Rice", veg=False, price=80, half=55, rating=3.9, n=160, prep=6,
-               meal=["lunch", "dinner"], tags=["Filling"]),
     "d5": dict(rest="r2", name="Maharashtrian Thali", veg=True, price=140, half=90, rating=4.5, n=367, prep=12,
                meal=["lunch", "dinner"], tags=["Like home food", "Filling"]),
     "d6": dict(rest="r2", name="Dal Khichdi + Papad", veg=True, price=110, half=70, rating=4.3, n=198, prep=10,
@@ -101,8 +91,6 @@ DISHES = {
 
 # Verified-student reviews (fictional) per dish: (nickname, year, text, tags)
 REVIEWS = {
-    "d1": [("hostel_hungry", "2nd yr", "Unlimited rotis on weekdays, honestly can't beat this price.", ["Enough for one", "Worth it"]),
-           ("byte_me", "3rd yr", "Dal is a bit watery but the sabzi is good.", ["Mild"])],
     "d5": [("pune_vibes", "1st yr", "Tastes like home. Half thali is enough for lunch.", ["Half is enough", "Worth it"]),
            ("caffeine_coder", "4th yr", "Puran poli on Fridays!!", ["Worth it"])],
     "d9": [("roll_with_it", "2nd yr", "Best roll near campus, spicy but not crazy.", ["Medium spicy", "Worth it"]),
@@ -122,7 +110,42 @@ DEFAULT_REVIEWS = [("campus_foodie", "2nd yr", "Decent for the price. Would orde
 
 # Campus Drop slots: (label, hour, minute). Orders close 30 min before the slot.
 CAMPUS_SLOTS = [("Breakfast", 8, 30), ("Lunch", 13, 0), ("Snacks", 17, 0), ("Dinner", 20, 0), ("Late night", 22, 30)]
-DROP_POINTS = ["Hostel A – Swiggy shelf", "Hostel B – Swiggy shelf", "Main gate – Swiggy locker", "Library block – pickup desk"]
+
+COLLEGES = [
+    "NMIMS MPSTME (Vile Parle)",
+    "IIT Bombay (Powai)",
+    "University of Mumbai (Kalina)",
+    "St. Xavier's College (Fort)",
+    "Other",
+]
+
+COLLEGE_DROP_POINTS = {
+    "NMIMS MPSTME (Vile Parle)": [
+        "Hostel A – Swiggy shelf",
+        "Hostel B – Swiggy shelf",
+        "Main gate – Swiggy locker",
+        "Library block – pickup desk",
+    ],
+    "IIT Bombay (Powai)": [
+        "Hostel 12 – Swiggy shelf",
+        "Main gate – Swiggy locker",
+        "Central library – pickup desk",
+    ],
+    "University of Mumbai (Kalina)": [
+        "Hostel – Swiggy shelf",
+        "Main gate – Swiggy locker",
+        "Library block – pickup desk",
+    ],
+    "St. Xavier's College (Fort)": [
+        "College gate – Swiggy locker",
+        "Library block – pickup desk",
+    ],
+    "Other": [
+        "Main gate – Swiggy locker",
+        "Library block – pickup desk",
+        "Student common room – Swiggy shelf",
+    ],
+}
 
 FEATURES = ["All-in prices (no surprise fees)", "Budget limits & warnings", "Student ratings & reviews",
             "Smart search (budget + time)", "Cheapest route (pickup / dine-in / Campus Drop)",

@@ -1,5 +1,5 @@
 """Pricing, routing, smart-search parsing and planning logic for the Swiggy Campus prototype."""
-import re
+import calendar
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -52,7 +52,11 @@ def upcoming_slots(dt: datetime, prep: int = 10, count: int = 4):
 
 def slot_text(label: str, slot: datetime, dt: datetime) -> str:
     day = "Today" if slot.date() == dt.date() else "Tomorrow"
-    return f"{label} · {day} {slot.strftime('%-I:%M %p')}"
+    return f"{label} · {day} {clock_text(slot)}"
+
+
+def clock_text(dt: datetime) -> str:
+    return dt.strftime("%I:%M %p").lstrip("0")
 
 
 def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choice=None):
@@ -62,7 +66,6 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
     store = unit_price(d, portion) * qty
     regular_food = round(store * (1 + APP_MARKUP))
     student_food = store if r["partner"] else regular_food
-    canteen = r["type"] == "canteen"
     open_now = is_open(r, dt)
     walk = max(3, round(r["dist"] * 12))
     routes = []
@@ -76,7 +79,7 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
     # Regular Swiggy delivery (what students pay today) - used as the comparison baseline
     add("regular", "Regular delivery", "🛵", open_now, "" if open_now else "Restaurant closed now",
         d["prep"] + 15 + round(r["dist"] * 6), regular_food,
-        30 + (15 if r["dist"] > 1.5 else 0), 12, 5 if canteen else 15)
+        30 + (15 if r["dist"] > 1.5 else 0), 12, 15)
 
     # Campus Drop: batched delivery to a campus drop point at a fixed slot
     slot = None
@@ -87,12 +90,12 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
         slot = options[0] if options else None
     add("campus_drop", "Campus Drop", "📦", slot is not None,
         "" if slot else ("Not on Campus Drop" if not r["campus_drop"] else "No slot while open"),
-        int((slot[1] - dt).total_seconds() // 60) if slot else 999, student_food, 5, 5, 5 if canteen else 10,
+        int((slot[1] - dt).total_seconds() // 60) if slot else 999, student_food, 5, 5, 10,
         note=f"Batched to your drop point at {slot_text(*slot, dt)}" if slot else "", slot=slot)
 
     # Pickup: no delivery fee, in-store price at partners
     add("pickup", "Pick up", "🚶", open_now and r["pickup"], "" if open_now else "Restaurant closed now",
-        max(d["prep"], walk), student_food, 0, 3, 0 if canteen else 10,
+        max(d["prep"], walk), student_food, 0, 3, 10,
         note=f"{walk} min walk · no delivery fee")
 
     # Dine in: in-store price, café slow-hour student price
@@ -114,106 +117,245 @@ def regular_total(routes):
     return reg["total"]
 
 
-# ---------------- Smart search ----------------
-FOOD_WORDS = {"biryani": ["biryani"], "dosa": ["dosa", "idli", "south indian"], "pizza": ["pizza"],
-              "maggi": ["maggi"], "roll": ["roll"], "thali": ["thali", "meals"], "coffee": ["coffee", "chai", "shake"],
-              "chai": ["chai"], "waffle": ["waffle"], "sandwich": ["sandwich"], "pav": ["pav"], "bowl": ["bowl"],
-              "healthy": ["bowl", "healthy", "protein"], "protein": ["protein", "bowl", "egg", "chicken", "paneer"],
-              "dessert": ["waffle", "shake", "dessert"], "sweet": ["waffle", "shake", "dessert"], "chicken": ["chicken"],
-              "paneer": ["paneer"], "egg": ["egg"], "khichdi": ["khichdi"], "fries": ["fries"], "pasta": ["pasta"],
-              "snack": ["snack"], "south indian": ["dosa", "idli", "south indian"]}
-
-WORD_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "ten": 10}
+def days_left_in_month(dt: datetime) -> int:
+    """Calendar days remaining in the month, including today."""
+    return calendar.monthrange(dt.year, dt.month)[1] - dt.day + 1
 
 
-def parse_query(q: str) -> dict:
-    """Understands queries like '₹200, 90 minutes, near campus' or 'dinner for 4 under ₹150 each before 10 PM'."""
-    t = (q or "").lower().replace(",", " ")
-    for w, n in WORD_NUM.items():
-        t = re.sub(rf"\b{w}\b", str(n), t)
-    p = dict(raw=q, budget=None, per_person=True, time=None, group=1, meal=None, veg=False, mode="food",
-             week_plan=False, before=None, foods=[])
-    p["foods"] = sorted({k for k in FOOD_WORDS if re.search(rf"\b{k}", t)})
-
-    m = (re.search(r"(?:₹|rs\.?|inr)\s*(\d{2,5})", t) or re.search(r"(?:under|below|within|budget|total|max)\s*(\d{2,5})\b(?!\s*(?:min|hr))", t))
-    if m:
-        p["budget"] = int(m.group(1))
-    m = re.search(r"(\d{1,3})\s*(?:min|mins|minutes)\b", t)
-    if m:
-        p["time"] = int(m.group(1))
-    m = re.search(r"(\d(?:\.\d)?)\s*(?:hr|hrs|hour|hours)\b", t)
-    if m:
-        p["time"] = int(float(m.group(1)) * 60)
-    m = re.search(r"before\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", t)
-    if m:
-        h = int(m.group(1)) % 12 + (12 if (m.group(3) == "pm" or (m.group(3) is None and int(m.group(1)) < 7)) else 0)
-        p["before"] = h + int(m.group(2) or 0) / 60
-    m = re.search(r"(?:for|of)\s*(\d{1,2})\b(?!\s*(?:min|hr|am|pm|:))", t) or re.search(r"(\d{1,2})\s*(?:friends|people|ppl|of us)", t)
-    if m:
-        p["group"] = max(1, min(12, int(m.group(1))))
-    if p["budget"] and p["group"] > 1 and not re.search(r"each|per head|per person|pp\b", t) and re.search(r"total|together", t):
-        p["per_person"] = False
-    for meal in ["breakfast", "lunch", "dinner", "snack"]:
-        if meal in t:
-            p["meal"] = meal
-    if re.search(r"late|midnight|night|2 ?am|1 ?am", t):
-        p["meal"] = "late"
-    if re.search(r"\bveg\b|vegetarian|pure veg", t) and "non" not in t:
-        p["veg"] = True
-    if re.search(r"hang ?out|table|sit|cafe|café|chill", t):
-        p["mode"] = "hangout"
-    if re.search(r"plan|week|weekly|every day|daily", t):
-        p["mode"], p["week_plan"] = "plan", True
-    return p
+def monthly_budget_overage(spent: int, budget: int, additional: int = 0) -> int:
+    """Return how many whole rupees spending an additional amount would exceed the budget by."""
+    return max(0, int(spent) + int(additional) - int(budget))
 
 
-def understood_chips(p: dict) -> list:
-    chips = []
-    if p["budget"]:
-        chips.append(f"₹{p['budget']}" + (" each" if p["group"] > 1 and p["per_person"] else (" total" if p["group"] > 1 else "")))
-    if p["time"]:
-        chips.append(f"within {p['time']} min")
-    if p["before"] is not None:
-        h = int(p["before"])
-        chips.append(f"before {((h - 1) % 12) + 1} {'PM' if 12 <= h < 24 else 'AM'}")
-    chips.append(f"{p['group']} {'person' if p['group'] == 1 else 'people'}")
-    if p["meal"]:
-        chips.append(p["meal"])
-    chips += p.get("foods", [])
-    if p["veg"]:
-        chips.append("veg only")
-    chips.append({"food": "near campus", "hangout": "hangout / table", "plan": "weekly plan"}[p["mode"]])
-    return chips
+def cart_totals(items, prefix=""):
+    """Price cart lines, charging delivery per restaurant and platform once per order."""
+    food = packaging = tax = 0
+    delivery_by_restaurant = {}
+    platform = 0
+    for item in items:
+        quantity = int(item.get("quantity", 1))
+        food += item[f"{prefix}food"] * quantity
+        packaging += item[f"{prefix}packaging"] * quantity
+        tax += item[f"{prefix}tax"] * quantity
+        restaurant = DISHES[item["dish_id"]]["rest"]
+        delivery = item[f"{prefix}delivery"]
+        delivery_by_restaurant[restaurant] = max(delivery_by_restaurant.get(restaurant, 0), delivery)
+        platform = max(platform, item[f"{prefix}platform"])
+    delivery = sum(delivery_by_restaurant.values())
+    return dict(food=food, delivery=delivery, platform=platform, packaging=packaging, tax=tax,
+                total=food + delivery + platform + packaging + tax)
 
 
-def search(p: dict, dt: datetime, meal_budget: int, only_in_budget: bool = False):
-    budget = p["budget"] or meal_budget
-    if p["budget"] and p["group"] > 1 and not p["per_person"]:
-        budget = p["budget"] // p["group"]
-    time_limit = p["time"]
-    if p["before"] is not None:
-        mins = int(((p["before"] - _hour(dt)) % 24) * 60)
-        time_limit = min(time_limit, mins) if time_limit else mins
+def split_shared_fee(total: int, people: int) -> list[int]:
+    """Divide a whole-rupee fee evenly, distributing any remainder one rupee at a time."""
+    if people <= 0:
+        raise ValueError("people must be greater than zero")
+    base, remainder = divmod(int(total), people)
+    return [base + (i < remainder) for i in range(people)]
+
+
+def group_campus_drop_slots(dish_id: str, dt: datetime, count: int = 10):
+    dish = DISHES[dish_id]
+    restaurant = RESTAURANTS[dish["rest"]]
+    if not restaurant["campus_drop"]:
+        return []
+    return [
+        slot for slot in upcoming_slots(dt, dish["prep"], count)
+        if is_open(restaurant, slot[1] - timedelta(minutes=20))
+    ]
+
+
+def pickup_ready_at(dish_id: str, dt: datetime):
+    dish = DISHES[dish_id]
+    restaurant = RESTAURANTS[dish["rest"]]
+    if not restaurant["pickup"]:
+        return None
+
+    walk = max(3, round(restaurant["dist"] * 12))
+    eta = max(dish["prep"], walk)
+    start = dt
+    for _ in range(2):
+        if not is_open(restaurant, start):
+            start = dt.replace(hour=int(restaurant["open"]) % 24, minute=0, second=0, microsecond=0)
+            if start <= dt:
+                start += timedelta(days=1)
+            while not is_open(restaurant, start):
+                start += timedelta(days=1)
+        ready_at = start + timedelta(minutes=eta)
+        if is_open(restaurant, ready_at):
+            return ready_at
+        start = ready_at.replace(hour=int(restaurant["open"]) % 24, minute=0, second=0, microsecond=0)
+        if start <= ready_at:
+            start += timedelta(days=1)
+    return None
+
+
+def group_available_slots(dt: datetime, from_dt=None, to_dt=None):
+    slots = set()
+    for dish_id in DISHES:
+        for _, slot_dt in group_campus_drop_slots(dish_id, dt):
+            if (from_dt is None or slot_dt >= from_dt) and (to_dt is None or slot_dt <= to_dt):
+                slots.add(slot_dt)
+    return [
+        (label, slot)
+        for slot in sorted(slots)
+        for label, hour, minute in CAMPUS_SLOTS
+        if (slot.hour, slot.minute) == (hour, minute)
+    ]
+
+
+def group_eligible_dishes(
+    dt: datetime,
+    order_type: str,
+    from_dt=None,
+    to_dt=None,
+    slot=None,
+    restaurant_id=None,
+):
+    if order_type not in {"dine_out", "pickup", "campus_drop"}:
+        raise ValueError(f"Unknown group order type: {order_type}")
+    if order_type in {"pickup", "campus_drop"} and (from_dt is None or to_dt is None):
+        raise ValueError("A time window is required for pickup and Campus Drop")
+    if order_type == "dine_out" and restaurant_id is None:
+        raise ValueError("A restaurant is required for dine-out orders")
+
+    eligible = []
+    for dish_id, dish in DISHES.items():
+        if restaurant_id and dish["rest"] != restaurant_id:
+            continue
+        portions = ["Full", "Half"] if dish.get("half") else ["Full"]
+        for portion in portions:
+            routes = routes_for(dish_id, portion, dt)
+            route_key = {"dine_out": "dine_in", "pickup": "pickup", "campus_drop": "campus_drop"}[order_type]
+            route = next((candidate for candidate in routes if candidate["key"] == route_key), None)
+            if route is None:
+                continue
+
+            if order_type == "dine_out":
+                if route["available"]:
+                    eligible.append(dict(dish_id=dish_id, portion=portion, route=route, ready_at=dt))
+                continue
+
+            if order_type == "pickup":
+                ready_at = pickup_ready_at(dish_id, dt)
+                if ready_at is not None:
+                    route = dict(route, available=True, eta=int((ready_at - dt).total_seconds() // 60))
+                if ready_at is not None and from_dt <= ready_at <= to_dt:
+                    eligible.append(dict(dish_id=dish_id, portion=portion, route=route, ready_at=ready_at))
+                continue
+
+            selected_slot = next(
+                (candidate for candidate in group_campus_drop_slots(dish_id, dt)
+                 if candidate[1] == slot),
+                None,
+            )
+            if selected_slot is None or not from_dt <= slot <= to_dt:
+                continue
+            route = dict(
+                route,
+                available=True,
+                slot=selected_slot,
+                eta=int((slot - dt).total_seconds() // 60),
+                note=f"Batched to your drop point at {slot_text(*selected_slot, dt)}",
+            )
+            eligible.append(dict(dish_id=dish_id, portion=portion, route=route, ready_at=slot))
+    return eligible
+
+
+def group_order_totals(items, order_type: str, dt: datetime, slot=None):
+    if order_type not in {"dine_out", "pickup", "campus_drop"}:
+        raise ValueError(f"Unknown group order type: {order_type}")
+
+    rows = {}
+    totals = dict(food=0, delivery=0, platform=0, packaging=0, tax=0, regular_total=0)
+    restaurant_ids = set()
+    for item in items:
+        dish_id = item["dish_id"]
+        dish = DISHES[dish_id]
+        restaurant_ids.add(dish["rest"])
+        if order_type == "dine_out" and len(restaurant_ids) > 1:
+            raise ValueError("Dine-out group orders must use one restaurant")
+        routes = routes_for(dish_id, item["portion"], dt)
+        route_key = {"dine_out": "dine_in", "pickup": "pickup", "campus_drop": "campus_drop"}[order_type]
+        route = next((candidate for candidate in routes if candidate["key"] == route_key), None)
+        if route is None:
+            raise ValueError(f"{dish['name']} is not available for {order_type}")
+        if order_type == "campus_drop":
+            selected_slot = next(
+                (candidate for candidate in group_campus_drop_slots(dish_id, dt)
+                 if candidate[1] == slot),
+                None,
+            )
+            if selected_slot is None:
+                raise ValueError(f"{dish['name']} cannot arrive at the selected Campus Drop slot")
+        elif order_type == "pickup":
+            ready_at = pickup_ready_at(dish_id, dt)
+            if ready_at is None:
+                raise ValueError(f"{dish['name']} is not available for pickup")
+            route = dict(route, available=True, eta=int((ready_at - dt).total_seconds() // 60))
+        elif not route["available"]:
+            raise ValueError(f"{dish['name']} is not available for {order_type}")
+
+        quantity = int(item.get("quantity", 1))
+        member = item["member"]
+        base = (route["food"] + route["packaging"] + route["tax"]) * quantity
+        row = rows.setdefault(member, dict(items=[], amount=0, base=0, shared_fee=0))
+        row["items"].append(dish["name"])
+        row["base"] += base
+        totals["food"] += route["food"] * quantity
+        totals["packaging"] += route["packaging"] * quantity
+        totals["tax"] += route["tax"] * quantity
+        totals["delivery"] = max(totals["delivery"], route["delivery"])
+        totals["platform"] = max(totals["platform"], route["platform"])
+        totals["regular_total"] += regular_total(routes) * quantity
+
+    members = list(rows)
+    fee_shares = split_shared_fee(totals["delivery"] + totals["platform"], len(members)) if members else []
+    for member, fee_share in zip(members, fee_shares):
+        rows[member]["shared_fee"] = fee_share
+        rows[member]["amount"] = rows[member]["base"] + fee_share
+    totals["total"] = totals["food"] + totals["delivery"] + totals["platform"] + totals["packaging"] + totals["tax"]
+    totals["rows"] = rows
+    totals["shares"] = {member: row["amount"] for member, row in rows.items()}
+    return totals
+
+
+# ---------------- Structured search ----------------
+def search(filters: dict, dt: datetime, only_in_budget: bool = False):
+    budget = filters.get("budget")
+    from_dt = filters["from_dt"]
+    to_dt = filters["to_dt"]
+    distance = filters["distance"]
+    veg = filters["veg"]
     results = []
     for did, d in DISHES.items():
-        if p["veg"] and not d["veg"]:
+        rest = RESTAURANTS[d["rest"]]
+        if rest["dist"] > distance:
             continue
-        if p["meal"] and p["meal"] not in d["meal"]:
+        if veg and not d["veg"]:
             continue
-        if p.get("foods"):
-            hay = " ".join([d["name"], RESTAURANTS[d["rest"]]["cuisine"], *d["tags"], *d["meal"]]).lower()
-            if not any(w in hay for f in p["foods"] for w in FOOD_WORDS[f]):
-                continue
         for portion in (["Half", "Full"] if d.get("half") else ["Full"]):
             routes = routes_for(did, portion, dt)
-            best = best_route(routes, time_limit)
+            qualifying = []
+            for rt in routes:
+                if not rt["available"]:
+                    continue
+                if rt["key"] == "campus_drop" and rt["slot"] is not None:
+                    ready = rt["slot"][1]
+                else:
+                    ready = dt + timedelta(minutes=rt["eta"])
+                if from_dt <= ready <= to_dt:
+                    qualifying.append(rt)
+            if not qualifying:
+                continue
+            best = min(qualifying, key=lambda x: x["total"])
             if not best:
                 continue
-            over = best["total"] - budget
-            if only_in_budget and over > 0:
+            over = best["total"] - budget if budget is not None else 0
+            if only_in_budget and budget is not None and over > 0:
                 continue
             results.append(dict(dish_id=did, portion=portion, best=best, regular=regular_total(routes),
-                                over=over, budget=budget, time_limit=time_limit))
+                                over=over, budget=budget, time_limit=None))
     # rank: within budget first, then student rating, then price
     results.sort(key=lambda x: (x["over"] > 0, -DISHES[x["dish_id"]]["rating"], x["best"]["total"]))
     # keep one portion per dish (the cheapest within budget)
@@ -223,7 +365,7 @@ def search(p: dict, dt: datetime, meal_budget: int, only_in_budget: bool = False
             continue
         seen.add(r["dish_id"])
         out.append(r)
-    return out, budget, time_limit
+    return out, budget, None
 
 
 def week_plan(total_budget: int, dt: datetime, veg=False):

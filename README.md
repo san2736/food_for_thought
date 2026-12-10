@@ -2,7 +2,8 @@
 
 A mobile-first Streamlit prototype of **Swiggy Campus mode**, a student mode for Swiggy, built for the
 **Swiggy Food For Thought 2.0** challenge. It's meant to be shared in class groups to test whether students like the idea.
-Every tap and the feedback form are logged to a **Google Sheet, one row per user**.
+Every tap and the feedback form are logged to a **Google Sheet, one row per user**. Dish reviews are public and
+saved separately, one review per row in the Sheet's `reviews` tab.
 
 > ⚠️ Student-made concept prototype, **not an official Swiggy product**. Restaurants, prices and reviews are fictional,
 > and no real orders or payments happen. The app shows this notice on the first screen.
@@ -11,23 +12,28 @@ Every tap and the feedback form are logged to a **Google Sheet, one row per user
 
 | Layer | In the prototype |
 |---|---|
-| Smart search | Type `₹200, 90 minutes, near campus`, `Dinner for 4 under ₹150 each before 10 PM`, `Plan my lunches this week under ₹800`, etc. |
-| 1. Set your limit | Per-meal and monthly budgets, all-in prices (fees included), over-budget warnings |
+| First visit | After login and optional simulated student verification, a three-step **How it works** guide explains search, group/dine-out options, and monthly budgets. Use the **?** button to reopen it. |
+| Home | Start with **Just me** or **With friends**, see the monthly budget left, then search by budget and time. Demo-time controls are at the bottom. |
+| Search | Set a per-person budget, time window, distance and vegetarian filter; choose **With friends** to search for a group. The per-person amount applies only to that search. |
+| 1. Set your limit | Monthly food budget, optional amount already spent, all-in prices (fees included), and clear over-budget amounts |
 | 2. Pick with confidence | Student ratings and reviews, half or full portions, hangout tables with café slow-hour student prices |
 | 3. Cheapest way | For every dish: regular delivery vs **Campus Drop** (batched slot to a campus drop point) vs **pick up** vs **dine in**, with the cheapest highlighted and the savings shown |
-| 4. Better together | Group order: add friends, order from different restaurants, one Campus Drop slot, auto split bill, UPI requests (simulated) |
-| Feedback | A 30-second **pop-up** (stars, most useful part, one change) appears right after a tester's first order, or after about 12 taps. It can be postponed ("Maybe later"), comes back after about 15 more taps, and shows at most 3 times. A sticky **"⭐ Rate this idea"** bar stays at the bottom until they submit. The full form (Review tab) has the detailed ratings. |
+| 4. Better together | First choose **Dine out together** (one restaurant and table time, no delivery/platform/packaging fees) or **Order separately** (pickup with no slot, or Campus Drop with one shared slot and a required campus drop point). Only dishes available in the chosen time window are listed; fees are split fairly, and only your share counts toward your monthly budget. |
+| Navigation and help | Clear Home, Group, Budget, Cart and Feedback navigation. Inputs include help tooltips, and each screen starts with a title and a plain-language instruction. |
+| Feedback | After the first order, **Continue** opens the full required feedback form and other navigation returns to it until submission. Ratings and choices are required; the comment is optional. Optional per-dish reviews follow; the review form explains that the nickname and review are public. Reviews are shared across users and cached on dish pages for about 30 seconds. The sticky **"⭐ Rate this idea"** bar stays until feedback is submitted. Feedback is requested at most once per session. |
 
-"Demo controls" on the home screen let testers pretend it's 8 AM, 1 PM, 4 PM, 9 PM or 1 AM, to see Campus Drop slots,
+"Campus Drop" means many orders, one rider, delivered at a fixed time to a campus point. **All-in** prices include all fees
+and taxes; a **half portion** is a smaller serving, and a **slow-hour price** is a lower price offered during quieter café hours.
+"Demo controls" at the bottom of Home let testers pretend it's 8 AM, 1 PM, 4 PM, 9 PM or 1 AM, to see Campus Drop slots,
 café slow hours and late-night options.
 
 ## Files
 
 ```
 app.py                  # all screens
-logic.py                # pricing, routes, smart-search parser, weekly plan, hangout
+logic.py                # pricing, routes, group availability and bills, monthly budget, weekly plan
 data.py                 # fictional restaurants, dishes, reviews, slots
-activity_log.py         # one-row-per-user logger → Google Sheet (or logs/user_activity.xlsx locally)
+activity_log.py         # user activity and shared reviews → Google Sheet (or local files)
 requirements.txt
 .streamlit/config.toml  # Swiggy-orange theme
 .streamlit/secrets.toml.example
@@ -40,8 +46,18 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Without Google credentials, logs go to `logs/user_activity.xlsx`. Open `http://localhost:8501/?admin=1`
+Without Google credentials, activity logs go to `logs/user_activity.xlsx` and reviews go to `logs/reviews.csv`.
+Open `http://localhost:8501/?admin=1`
 (password `admin` locally) to see and download them.
+
+Run the pricing, monthly-budget, calendar and review-storage tests with `python -m unittest test_logic.py test_reviews.py`.
+
+The per-person amount on the search form filters only that search. Monthly budget tracking starts at ₹0 unless
+you enter an optional amount already spent. Cart delivery is charged once per restaurant, the platform fee once
+per order, packaging per item, and tax on food; shared Campus Drop fees are divided into whole-rupee shares.
+Going over budget never blocks search or ordering: results are sorted cheapest first and show their monthly-budget
+impact, while checkout requires a **Yes, order anyway** confirmation when your order or group share exceeds the budget.
+Use **Update monthly budget** to change the limit at any time.
 
 ## Set up the Google Sheet log (about 10 minutes, one time)
 
@@ -53,7 +69,8 @@ Without Google credentials, logs go to `logs/user_activity.xlsx`. Open `http://l
    (from the JSON) as an **Editor**.
 6. Keep the JSON file private and **never commit it to GitHub**.
 
-The app creates a `users` tab with all the column headers the first time it runs.
+The app creates a `users` tab for activity and a `reviews` tab with `time, nickname, dish_id, stars, text`
+the first time each store connects.
 
 ## Deploy on Streamlit Community Cloud
 
@@ -72,11 +89,11 @@ The app creates a `users` tab with all the column headers the first time it runs
 
 `user_id, nickname, student_verified, first_seen_ist, last_active_ist, minutes_in_app, total_taps, screens_visited,
 searches_count, search_queries, example_chips_tapped, dishes_viewed, portions_chosen, items_added, routes_chosen,
-campus_drop_slots, drop_point, budget_per_meal, budget_per_month, budget_warnings_seen, weekly_plan_used,
+campus_drop_slots, drop_point, legacy_budget_per_meal, budget_per_month, budget_warnings_seen, weekly_plan_used,
 hangout_searches, tables_reserved, group_created, group_size, group_items, split_requests_sent, orders_placed,
 order_total_rs, money_saved_vs_regular_rs, fb_would_use_1to5, fb_favourite_feature, fb_rate_set_limit,
 fb_rate_pick_confidence, fb_rate_cheapest_way, fb_rate_better_together, fb_would_recommend, fb_missing_or_comment,
-feedback_submitted_ist, activity_trail, fb_source (popup / full form), fb_prompts_shown, fb_prompts_dismissed`
+feedback_submitted_ist, activity_trail, fb_source (popup / full form), fb_prompts_shown, legacy_fb_prompts_dismissed`
 
 `activity_trail` is a time-stamped list of every tap, for example `14:02:11 search: ₹200, 90 minutes | 14:02:30 add_to_cart: ...`.
 
@@ -88,6 +105,6 @@ Notes:
 
 ## How Swiggy MCP fits in (for the demo video)
 
-The smart search box is a rule-based stand-in for an AI assistant. In the real product, the assistant would call
+The structured search is a prototype stand-in for an AI assistant. In the real product, the assistant could call
 Swiggy's MCP tools (restaurant and menu search, cart, slots, checkout) to turn
 "dinner for 4 under ₹150 each before 10 PM" into a ready group cart.
