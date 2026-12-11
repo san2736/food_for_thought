@@ -10,6 +10,7 @@ import folium
 from streamlit_folium import st_folium
 
 import activity_log as al
+from theme import theme_css
 from data import (CAMPUS_SLOTS, COLLEGES, COLLEGE_DROP_POINTS, DISHES, FEATURES, RESTAURANTS, REVIEWS,
                   DEFAULT_REVIEWS)
 from logic import (best_route, cafes_for_hangout, group_available_slots, group_eligible_dishes,
@@ -17,124 +18,9 @@ from logic import (best_route, cafes_for_hangout, group_available_slots, group_e
                    clock_text, days_left_in_month, monthly_budget_overage, slot_text, upcoming_slots,
                    week_plan, is_open)
 
-st.set_page_config(page_title="Food For Thought · Campus food studio", page_icon="✳️", layout="wide",
+st.set_page_config(page_title="Food For Thought · Campus food studio", page_icon="🍽️", layout="wide",
                    initial_sidebar_state="collapsed")
 
-ORANGE = "#FF4D1C"
-CSS = r"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
-:root { color-scheme: dark; --bg:#080808; --panel:#111111; --panel2:#171717; --line:#292929; --ink:#f0eee9; --muted:#92908b; --accent:#ff4d1c; }
-html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"] {background:var(--bg)!important; color:var(--ink)!important;}
-[data-testid="stAppViewContainer"] {background-image: radial-gradient(ellipse at 50% 0%, rgba(255,77,28,.09), transparent 42%), linear-gradient(180deg,#080808 0%,#0a0a0a 100%)!important;}
-#MainMenu, header[data-testid="stHeader"], footer, [data-testid="stToolbar"] {visibility:hidden;height:0;}
-.block-container {max-width:1440px;width:100%;box-sizing:border-box;padding:1.25rem clamp(1rem,4vw,4rem) 6rem;}
-html, body, [class*="css"], [data-testid="stMarkdownContainer"] {font-family:'Manrope',Arial,sans-serif!important;color:var(--ink);}
-[data-testid="stMarkdownContainer"] p, [data-testid="stCaptionContainer"] {color:#b5b2ac;}
-h1,h2,h3,h4 {color:var(--ink)!important;letter-spacing:-.045em!important;}
-h1,h2 {font-family:'Playfair Display',Georgia,serif!important;font-weight:500!important;}
-hr {border-color:var(--line)!important;}
-div[data-testid="stHorizontalBlock"] {gap:.8rem;}
-.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button {border-radius:999px!important;border:1px solid #414141!important;background:#171717!important;color:#f2f0ec!important;font-weight:650!important;min-height:2.65rem;transition:all .22s ease;}
-.stButton>button:hover,.stFormSubmitButton>button:hover,.stDownloadButton>button:hover {border-color:var(--accent)!important;color:white!important;background:#24201e!important;transform:translateY(-2px);}
-.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"] {background:var(--accent)!important;border-color:var(--accent)!important;color:#080808!important;}
-.stButton>button[kind="primary"]:hover,.stFormSubmitButton>button[kind="primary"]:hover {background:#ff6a42!important;}
-[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stForm"] {background:rgba(17,17,17,.78)!important;border:1px solid var(--line)!important;border-radius:16px!important;}
-[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stTextArea"] textarea,[data-testid="stSelectbox"] div[data-baseweb="select"],[data-testid="stTimeInput"] input {background:#101010!important;color:var(--ink)!important;border-color:#373737!important;border-radius:10px!important;}
-[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"] {background:#171717!important;color:var(--ink)!important;}
-[data-testid="stCheckbox"] label,[data-testid="stRadio"] label,[data-testid="stWidgetLabel"] p {color:#d0cdc7!important;}
-[data-testid="stProgress"]>div>div {background:#282828!important;}
-[data-testid="stProgress"] [data-testid="stProgressBar"] {background:var(--accent)!important;}
-.topbar {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 0 18px;margin:0 0 28px;color:var(--ink);background:transparent!important;}
-.topbar .t {font-size:1.1rem;font-weight:800;letter-spacing:-.05em;color:var(--ink);}
-.topbar .s {font:10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#85817b;margin-top:5px;}
-.pill {display:inline-block;color:var(--accent);border:1px solid #6b2b1c;border-radius:999px;padding:3px 8px;font:9px 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-left:8px;vertical-align:middle;}
-.chip {display:inline-block;background:#21140f;color:#ff8a68;border:1px solid #512719;border-radius:999px;padding:3px 10px;font:10px 'DM Mono',monospace;margin:3px 5px 3px 0;}
-.chip.g {background:#102018;color:#8ed5a7;border-color:#244a32}.chip.r {background:#241211;color:#ff9c8a;border-color:#54241e}.chip.b {background:#151a20;color:#a9c5df;border-color:#293c50}
-.dish {font-weight:700;font-size:1rem;color:var(--ink)} .sub,.small {color:var(--muted);font-size:.78rem}.price {font-weight:800;font-size:1.2rem;color:var(--ink)} .save {color:#8ed5a7;font-size:.78rem;font-weight:700}
-.veg,.nonveg {display:inline-block;width:11px;height:11px;border:1.5px solid;border-radius:2px;margin-right:5px;position:relative;top:1px}.veg{border-color:#4ca66a;background:radial-gradient(circle,#4ca66a 35%,transparent 40%)}.nonveg{border-color:#e36c55;background:radial-gradient(circle,#e36c55 35%,transparent 40%)}
-.banner {background:#1a120f;border:1px solid #512719;border-radius:12px;padding:12px 14px;font-size:.82rem;margin:8px 0;color:#d9c7be}
-[data-testid="stHeaderActionElements"],.stMarkdown a.anchor-link {display:none!important;}
-.st-key-navbar {position:sticky;top:0;z-index:99;background:rgba(8,8,8,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:8px 0 12px;margin-bottom:28px;}
-.st-key-navbar button {font:10px 'DM Mono',monospace!important;text-transform:uppercase;letter-spacing:.08em;border:0!important;background:transparent!important;color:#aaa!important;border-radius:4px!important;}
-.st-key-navbar button:hover {color:var(--accent)!important;}
-.st-key-fbbar {position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:999;background:#101010;width:100%;max-width:1440px;box-sizing:border-box;margin:0 auto;padding:10px 20px 14px;border-top:1px solid var(--line);}
-.st-key-fbbar button {background:var(--accent)!important;color:#080808!important;border:0!important;}
-.block-container {padding-bottom:6rem!important;}
-div[data-testid="stForm"] {width:100%;max-width:100%;margin:0 auto;}
-.st-key-results_grid div[data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.9rem;}
-.st-key-results_grid div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"],.st-key-results_grid div[data-testid="stHorizontalBlock"]>div[data-testid="column"] {min-width:0!important;width:auto!important;flex:1 1 0!important;}
-.hero-kicker {font:10px 'DM Mono',monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin:8px 0 18px;}
-.hero-title {font-family:'Playfair Display',Georgia,serif;font-size:clamp(3.2rem,8vw,7.6rem);line-height:.91;letter-spacing:-.065em;color:#f3f0e9;max-width:1050px;margin:0 0 22px;}
-.hero-title em {color:var(--accent);font-style:normal;}
-.hero-copy {font-size:clamp(1rem,1.6vw,1.25rem);color:#96928c;max-width:560px;line-height:1.65;margin-bottom:28px;}
-.section-tag {font:10px 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);}
-@media(max-width:700px){.block-container{padding-left:1rem;padding-right:1rem}.topbar{display:block}.hero-title{font-size:clamp(3rem,16vw,5rem)}.st-key-navbar button{font-size:8px!important}.st-key-fbbar{padding:8px}}
-
-/* Neat product polish: calmer hierarchy, consistent spacing and editorial imagery */
-:root { --bg:#0b0b0c; --panel:#141416; --panel2:#1b1b1e; --line:#29292d; --ink:#f5f3ef; --muted:#a5a19b; --accent:#fc8019; }
-[data-testid="stAppViewContainer"] {background-image:radial-gradient(ellipse at 82% 2%,rgba(252,128,25,.10),transparent 32%),linear-gradient(180deg,#0b0b0c 0%,#0e0e10 100%)!important;}
-.block-container {max-width:1320px!important;padding-top:1.1rem!important;padding-left:clamp(1rem,4vw,3.5rem)!important;padding-right:clamp(1rem,4vw,3.5rem)!important;}
-.topbar {padding-bottom:14px!important;margin-bottom:18px!important;}
-.topbar .t {font-size:1.05rem!important;letter-spacing:-.035em!important;}
-.st-key-navbar {border:1px solid #242428!important;border-radius:14px!important;padding:7px 10px!important;margin-bottom:30px!important;}
-.st-key-navbar button {font-size:10px!important;letter-spacing:.04em!important;min-height:2.25rem!important;}
-.stButton>button,.stFormSubmitButton>button {min-height:2.7rem!important;font-size:.88rem!important;}
-[data-testid="stVerticalBlockBorderWrapper"] {background:linear-gradient(145deg,rgba(24,24,27,.96),rgba(16,16,18,.96))!important;border-color:#2c2c30!important;border-radius:16px!important;}
-[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3 {letter-spacing:-.035em!important;}
-.hero-kicker,.section-tag {color:#fc8019!important;}
-.hero-title {font-family:'Manrope',Arial,sans-serif!important;font-weight:800!important;letter-spacing:-.075em!important;line-height:.94!important;font-size:clamp(3rem,6.5vw,6.2rem)!important;}
-.hero-title em {color:#fc8019!important;}
-.editorial-hero {display:grid;grid-template-columns:1.08fr .92fr;gap:clamp(24px,4vw,56px);align-items:center;margin:18px 0 28px;}
-.editorial-copy {min-width:0;}
-.editorial-copy .hero-kicker {margin-top:0;}
-.editorial-copy .hero-title {margin-bottom:18px;}
-.editorial-copy .hero-copy {max-width:530px;margin-bottom:20px;}
-.hero-visual {position:relative;min-height:390px;height:clamp(300px,38vw,470px);overflow:hidden;border-radius:22px;border:1px solid #38312d;background:#21130d;box-shadow:0 24px 70px rgba(0,0,0,.36);}
-.hero-visual:before {content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.02) 30%,rgba(0,0,0,.72) 100%),url('https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1400&q=85') center/cover;transform:scale(1.015);}
-.hero-visual:after {content:'';position:absolute;inset:0;background:linear-gradient(125deg,rgba(252,128,25,.18),transparent 48%);pointer-events:none;}
-.hero-visual-label {position:absolute;z-index:1;left:22px;right:22px;bottom:20px;display:flex;align-items:end;justify-content:space-between;gap:12px;}
-.hero-visual-label strong {display:block;color:#fff;font-size:clamp(1.25rem,2.2vw,2rem);line-height:1.05;letter-spacing:-.04em;}
-.hero-visual-label span {font:10px 'DM Mono',monospace;color:#f7c6a7;text-transform:uppercase;letter-spacing:.12em;}
-.feature-strip {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 34px;}
-.feature-tile {border:1px solid #29292d;border-radius:13px;padding:14px 16px;background:rgba(20,20,22,.8);}
-.feature-tile b {display:block;color:#f4f1ec;font-size:.88rem;margin-bottom:4px;}
-.feature-tile span {display:block;color:#9c9891;font-size:.75rem;line-height:1.5;}
-.food-photo-row {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 26px;}
-.food-photo {height:150px;border-radius:13px;overflow:hidden;position:relative;border:1px solid #303034;background:#1b1714;}
-.food-photo:before {content:'';position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .35s ease;}
-.food-photo:hover:before {transform:scale(1.05);}
-.food-photo:nth-child(1):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1563379091339-03246963d96c?auto=format&fit=crop&w=800&q=80');}
-.food-photo:nth-child(2):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80');}
-.food-photo:nth-child(3):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80');}
-.food-photo span {position:absolute;bottom:12px;left:14px;color:#fff;font-weight:750;font-size:.9rem;z-index:1;}
-.prototype-note {border:1px solid #49301f;background:rgba(252,128,25,.07);border-radius:12px;padding:12px 14px;color:#d9c8ba;font-size:.78rem;line-height:1.55;margin:18px 0;}
-@media(max-width:800px){.editorial-hero{grid-template-columns:1fr}.hero-visual{min-height:260px;height:300px}.feature-strip{grid-template-columns:1fr}.food-photo-row{grid-template-columns:1fr 1fr}.food-photo:nth-child(3){display:none}.hero-title{font-size:clamp(3rem,13vw,5rem)!important}}
-@media(max-width:520px){.food-photo-row{grid-template-columns:1fr}.food-photo:nth-child(2){display:none}.hero-visual{height:245px;min-height:245px}.st-key-navbar button{font-size:8px!important}}
-/* Phone-first refinements: Streamlit remains one app, with compact controls on narrow screens. */
-@media(max-width:760px){
- .block-container{padding:0.75rem .8rem 6.5rem!important}
- div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.55rem!important}
- div[data-testid="stHorizontalBlock"]>div[data-testid="column"]{min-width:min(100%,260px)!important;flex:1 1 100%!important;width:100%!important}
- .st-key-navbar{position:sticky;top:0;margin:0 -2px 18px!important;padding:6px!important;overflow-x:auto;white-space:nowrap}
- .st-key-navbar div[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;min-width:max-content}
- .st-key-navbar div[data-testid="column"]{min-width:104px!important;flex:0 0 auto!important}
- .st-key-navbar button{font-size:9px!important;min-height:2.5rem!important;padding:.35rem .45rem!important}
- .topbar{display:block!important}.topbar .s:last-child{display:none}
- .hero-title{font-size:clamp(2.65rem,13vw,4.5rem)!important;line-height:.98!important}
- .hero-copy{font-size:.98rem!important}
- .hero-visual{height:250px!important;min-height:250px!important}
- .feature-strip{grid-template-columns:1fr!important}
- .food-photo-row{grid-template-columns:1fr 1fr!important}
- .food-photo{height:125px!important}
- .stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{width:100%;min-height:2.9rem!important}
- .st-key-fbbar{padding:8px 12px calc(10px + env(safe-area-inset-bottom))!important}
- iframe{max-width:100%!important}
-}
-@media(hover:none){.food-photo:hover:before{transform:none}.stButton>button:hover{transform:none}}
-</style>
-"""
-st.markdown(CSS, unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------ state
@@ -144,7 +30,7 @@ def init_state():
              drop_point=COLLEGE_DROP_POINTS["NMIMS MPSTME (Vile Parle)"][1], demo_hour=None,
              only_in_budget=False, group=None, last_saved=0, feedback_done=False, feedback_required=False,
              feedback_form_open=False, search_filters=None, walkthrough_completed=False,
-             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2)
+             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2, theme="dark")
     for k, v in d.items():
         st.session_state.setdefault(k, v)
 
@@ -153,6 +39,19 @@ init_state()
 if st.session_state.orders and not st.session_state.feedback_done:
     st.session_state.feedback_required = True
 S = st.session_state
+st.markdown(theme_css(S.theme), unsafe_allow_html=True)
+
+
+def _apply_theme_toggle(key):
+    S.theme = "dark" if st.session_state.get(key) else "light"
+    al.log("change_theme", S.theme)
+
+
+def theme_switch(key):
+    st.toggle("🌙 Dark mode", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
+              help="Switch between dark and light mode.")
+
+
 if (S.nickname and not S.walkthrough_completed and not S.feedback_required
         and S.page not in ("login", "verify", "walkthrough")):
     S.walkthrough_return = S.page
@@ -255,9 +154,16 @@ def topbar(subtitle=None):
         drop_point = order.get("drop") if order and any(item.get("slot") for item in order["items"]) else None
     location = f"<div class='s'>CAMPUS / {html.escape(str(drop_point))} · SAMPLE DATA</div>" if drop_point else ""
     st.markdown(
-        f"<div class='topbar'><div><div class='t'>✳ FOOD FOR THOUGHT <span class='pill'>CAMPUS STUDIO</span></div>"
+        f"<div class='topbar'><div><div class='t'>FOOD FOR THOUGHT <span class='pill'>CAMPUS STUDIO</span></div>"
         f"<div class='s'>A BETTER WAY TO EAT ON CAMPUS{html.escape(nick)}{badge}</div>{location}</div>"
         f"<div class='s'>MUMBAI · EST. 2026</div></div>", unsafe_allow_html=True)
+    with st.container(key="topctl"):
+        _, ctl_help, ctl_theme = st.columns([3, 0.6, 1.8], vertical_alignment="center")
+    with ctl_help:
+        if S.page not in ("login", "verify", "walkthrough"):
+            st.button("?", key="walkthrough_help", help="Open the How it works guide.", on_click=open_walkthrough)
+    with ctl_theme:
+        theme_switch("theme_toggle")
     with st.expander("＋ CHANGE CAMPUS", expanded=False):
         current_index = COLLEGES.index(S.college) if S.college in COLLEGES else 0
         chosen = st.selectbox("Your college", COLLEGES, index=current_index, key="change_college",
@@ -278,8 +184,6 @@ def topbar(subtitle=None):
             al.log("change_college", college_label(), college=college_label())
             st.toast("Campus changed. Cart and group cleared.")
             st.rerun()
-    if S.page not in ("login", "verify", "walkthrough"):
-        st.button("?", key="walkthrough_help", help="Open the How it works guide.", on_click=open_walkthrough)
 
 
 def navbar():
@@ -288,7 +192,8 @@ def navbar():
         items = [("Home", "home"), ("Food Map", "map"), ("Group", "group"),
                  ("Budget", "budget"), (f"Cart {len(S.cart)}" if S.cart else "Cart", "cart"), ("Feedback", "feedback")]
         for c, (label, page) in zip(cols, items):
-            c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="secondary")
+            active = S.page == page or (page == "group" and S.page == "hangout")
+            c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="primary" if active else "secondary")
 
 
 def budget_meter():
@@ -311,9 +216,13 @@ def fee_breakdown(rt):
 
 # ------------------------------------------------------------------ pages
 def page_login():
-    st.markdown("<div class='topbar'><div><div class='t'>✳ FOOD FOR THOUGHT <span class='pill'>CAMPUS EDITION</span></div>"
+    st.markdown("<div class='topbar'><div><div class='t'>FOOD FOR THOUGHT <span class='pill'>CAMPUS EDITION</span></div>"
                 "<div class='s'>A SMARTER FOOD EXPERIENCE FOR STUDENTS</div></div><div class='s'>CONCEPT / 01</div></div>",
                 unsafe_allow_html=True)
+    with st.container(key="topctl"):
+        _, ctl_theme = st.columns([4, 1.6], vertical_alignment="center")
+        with ctl_theme:
+            theme_switch("theme_toggle_login")
     left, right = st.columns([1.05, .95], gap="large", vertical_alignment="center")
     with left:
         st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE</div>"
@@ -326,7 +235,7 @@ def page_login():
                     "<div class='feature-tile'><b>Eat together</b><span>Plan group orders and split bills.</span></div>"
                     "</div>", unsafe_allow_html=True)
     with right:
-        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>GOOD FOOD, CLOSE BY</span><strong>Your next campus favourite.</strong></div><span>✳ F.F.T.</span></div></div>",
+        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>GOOD FOOD, CLOSE BY</span><strong>Your next campus favourite.</strong></div><span>F.F.T.</span></div></div>",
                     unsafe_allow_html=True)
     st.markdown("<div class='section-tag'>THE LITTLE THINGS THAT MAKE A GOOD FOOD RUN</div>", unsafe_allow_html=True)
     icon_cols = st.columns(4)
@@ -435,7 +344,7 @@ def page_home():
                     unsafe_allow_html=True)
         st.markdown("<div class='section-tag'>FIND BETTER FOOD. SPEND WITH CONFIDENCE.</div>", unsafe_allow_html=True)
     with hero_right:
-        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>MADE FOR CAMPUS LIFE</span><strong>Good food, closer than you think.</strong></div><span>✳ F.F.T.</span></div></div>",
+        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>MADE FOR CAMPUS LIFE</span><strong>Good food, closer than you think.</strong></div><span>F.F.T.</span></div></div>",
                     unsafe_allow_html=True)
     st.markdown("<div class='feature-strip'>"
                 "<div class='feature-tile'><b>01 / Discover</b><span>Explore food spots around your campus.</span></div>"
@@ -549,9 +458,10 @@ def page_home():
     c2.button("🗓 Weekly lunch plan", key="home_plan", on_click=go, args=("plan",),
               help="Make a five-day lunch plan.")
     with st.expander("🛠 Demo controls (pretend it's a different time)"):
-        choice = st.radio("Time", ["Now", "8 AM", "1 PM", "4 PM", "9 PM", "1 AM"], horizontal=True,
-                          key="demo_time", help="Change the demo time to preview opening hours and Campus Drop slots.")
         hours = {"Now": None, "8 AM": 8, "1 PM": 13, "4 PM": 16, "9 PM": 21, "1 AM": 1}
+        current = next((label for label, hour in hours.items() if hour == S.demo_hour), "Now")
+        choice = st.radio("Time", list(hours), index=list(hours).index(current), horizontal=True,
+                          key="demo_time", help="Change the demo time to preview opening hours and Campus Drop slots.")
         if hours[choice] != S.demo_hour:
             S.demo_hour = hours[choice]
             al.log("demo_time", choice)
@@ -583,7 +493,8 @@ def result_card(r, prefix, show_budget=True, monthly_overage=None):
                     f"<span class='sub'>{b['icon']} Cheapest: <b>{b['label']}</b> · {eta}</span><br>"
                     + (f"<span class='save'>Saves {rupees(saved)} vs regular delivery</span>" if saved > 0 else ""),
                     unsafe_allow_html=True)
-        c1, c2 = st.columns(2)
+        with st.container(key=f"btns_{prefix}_{r['dish_id']}"):
+            c1, c2 = st.columns(2)
         c1.button("Details", key=f"{prefix}_det_{r['dish_id']}", on_click=open_dish, args=(r["dish_id"], r["portion"]),
                   help="Compare portions and ways to get this dish.")
         c2.button("Add", key=f"{prefix}_add_{r['dish_id']}", type="secondary", on_click=add_to_cart,
@@ -1433,7 +1344,8 @@ def page_map():
     f1, f2 = st.columns([1, 1])
     radius = f1.selectbox("Search radius", [500, 1000, 1500, 2000, 3000], index=3,
                           format_func=lambda x: f"Within {x/1000:g} km", key="map_radius_real")
-    map_style = f2.selectbox("Map style", ["Light", "Dark"], index=0, key="map_style_real")
+    map_style = f2.selectbox("Map style", ["Light", "Dark"], index=0 if S.theme == "light" else 1,
+                             key=f"map_style_real_{S.theme}")
     st.caption("Campus centre is an approximate reference point. Restaurant listings depend on OpenStreetMap coverage and may be incomplete or outdated.")
 
     with st.spinner("Finding nearby food places…"):
@@ -1473,7 +1385,7 @@ def page_map():
                         st.caption(f"Listed hours: {place['opening_hours']}")
                     if place["website"]:
                         st.markdown(f"[Website ↗]({place['website']})")
-                    st.link_button("Directions in Google Maps ↗", google_maps_url(place), use_container_width=True,
+                    st.link_button("Directions in Google Maps ↗", google_maps_url(place), width="stretch",
                                    key=f"real_place_directions_{i}")
         st.caption("Source: OpenStreetMap contributors. Listings are community-maintained; verify hours and availability with the venue.")
 
@@ -1494,7 +1406,7 @@ def page_map():
             with st.container(border=True):
                 st.markdown(f"**{rest['name']}** · From {rupees(min_price)}")
                 st.caption(f"{rest['cuisine']} · illustrative distance {rest['dist']:.1f} km · {'Demo open status' if currently_open else 'Demo closed status'}")
-                if st.button("View sample food options", key=f"map_demo_view_{rid}", use_container_width=True):
+                if st.button("View sample food options", key=f"map_demo_view_{rid}", width="stretch"):
                     S.map_selected_restaurant = rid
                     st.rerun()
         selected_rid = getattr(S, "map_selected_restaurant", None)
@@ -1505,7 +1417,7 @@ def page_map():
                 if dish["rest"] == selected_rid:
                     st.write(f"{dish['name']} — {rupees(dish['price'])}")
                     if st.button("View dish", key=f"map_demo_dish_{did}"):
-                        go("dish", sel=did)
+                        open_dish(did, "Half" if dish.get("half") else "Full")
                         st.rerun()
 
 
@@ -1592,7 +1504,7 @@ def page_admin():
         st.metric("Feedback submitted", len(fb))
     else:
         st.info("No activity has been recorded yet.")
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
     st.download_button("Download as Excel", al.excel_bytes(df), "swiggy_campus_user_activity.xlsx", type="primary")
 
 

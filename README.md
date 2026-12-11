@@ -19,6 +19,7 @@ saved separately, one review per row in the Sheet's `reviews` tab.
 | 2. Pick with confidence | Student ratings and reviews, half or full portions, hangout tables with café slow-hour student prices |
 | 3. Cheapest way | For every dish: regular delivery vs **Campus Drop** (batched slot to a campus drop point) vs **pick up** vs **dine in**, with the cheapest highlighted and the savings shown |
 | 4. Better together | First choose **Dine out together** (one restaurant and table time, no delivery/platform/packaging fees) or **Order separately** (pickup with no slot, or Campus Drop with one shared slot and a required campus drop point). Only dishes available in the chosen time window are listed; fees are split fairly, and only your share counts toward your monthly budget. |
+| Light / dark mode | A **🌙 Dark mode** switch at the top of every screen (and on the sign-in page) swaps the whole app between dark and light themes. The Food Map's tile style follows the chosen theme by default. |
 | Navigation and help | Clear Home, Group, Budget, Cart and Feedback navigation. Inputs include help tooltips, and each screen starts with a title and a plain-language instruction. |
 | Feedback | After the first order, **Continue** opens the full required feedback form and other navigation returns to it until submission. Ratings and choices are required; the comment is optional. Optional per-dish reviews follow; the review form explains that the nickname and review are public. Reviews are shared across users and cached on dish pages for about 30 seconds. The sticky **"⭐ Rate this idea"** bar stays until feedback is submitted. Feedback is requested at most once per session. |
 
@@ -34,6 +35,7 @@ app.py                  # all screens
 logic.py                # pricing, routes, group availability and bills, monthly budget, weekly plan
 data.py                 # fictional restaurants, dishes, reviews, slots
 activity_log.py         # user activity and shared reviews → Google Sheet (or local files)
+theme.py                # light and dark theme colours + all app CSS
 requirements.txt
 .streamlit/config.toml  # Swiggy-orange theme
 .streamlit/secrets.toml.example
