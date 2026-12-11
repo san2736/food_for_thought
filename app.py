@@ -2,9 +2,12 @@
 Not an official Swiggy product. No real orders or payments are made."""
 import html
 import random
+import requests
 from datetime import datetime, timedelta
 
 import streamlit as st
+import folium
+from streamlit_folium import st_folium
 
 import activity_log as al
 from data import (CAMPUS_SLOTS, COLLEGES, COLLEGE_DROP_POINTS, DISHES, FEATURES, RESTAURANTS, REVIEWS,
@@ -12,84 +15,123 @@ from data import (CAMPUS_SLOTS, COLLEGES, COLLEGE_DROP_POINTS, DISHES, FEATURES,
 from logic import (best_route, cafes_for_hangout, group_available_slots, group_eligible_dishes,
                    group_order_totals, now_ist, regular_total, routes_for, search, cart_totals,
                    clock_text, days_left_in_month, monthly_budget_overage, slot_text, upcoming_slots,
-                   week_plan)
+                   week_plan, is_open)
 
-st.set_page_config(page_title="Swiggy Campus · concept", page_icon="🍽️", layout="centered",
+st.set_page_config(page_title="Food For Thought · Campus food studio", page_icon="✳️", layout="wide",
                    initial_sidebar_state="collapsed")
 
-ORANGE = "#FC8019"
-CSS = f"""
+ORANGE = "#FF4D1C"
+CSS = r"""
 <style>
-#MainMenu, header[data-testid="stHeader"], footer, [data-testid="stToolbar"] {{visibility:hidden; height:0;}}
-.block-container {{max-width: 1000px; width:100%; box-sizing:border-box; padding:0.75rem 1rem 4rem;}}
-html, body, [class*="css"] {{font-family: 'Inter', 'Proxima Nova', -apple-system, 'Segoe UI', Roboto, sans-serif;}}
-div[data-testid="stHorizontalBlock"] {{flex-wrap: nowrap !important; gap: 0.4rem;}}
-div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"], div[data-testid="stHorizontalBlock"] > div[data-testid="column"]
-  {{min-width: 0 !important; width: auto !important; flex: 1 1 0 !important;}}
-.stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{border-radius: 12px; font-weight: 600;
-  width: 100%; padding: 0.45rem 0.5rem;}}
-[data-testid="stVerticalBlockBorderWrapper"] {{border-radius: 16px !important;}}
-.topbar {{background:{ORANGE}; color:#fff; border-radius: 0 0 18px 18px; padding: 12px 14px 10px; margin: -0.75rem -1rem 8px;}}
-.topbar .t {{font-size: 1.25rem; font-weight: 800; letter-spacing: -0.2px;}}
-.topbar .s {{font-size: 0.78rem; opacity: 0.95;}}
-.pill {{display:inline-block; background:#fff3; border:1px solid #fff8; border-radius: 999px; padding: 1px 8px;
-  font-size: 0.68rem; margin-left: 6px; vertical-align: middle;}}
-.chip {{display:inline-block; background:#FFF1E6; color:#B85C00; border-radius:999px; padding:2px 9px; font-size:0.75rem;
-  margin: 2px 4px 2px 0; font-weight:600;}}
-.chip.g {{background:#E8F6EE; color:#1B7F45;}}
-.chip.r {{background:#FDECEC; color:#C0392B;}}
-.chip.b {{background:#EEF1FF; color:#3949AB;}}
-.dish {{font-weight:700; font-size:1rem; color:#282C3F;}}
-.sub {{color:#686B78; font-size:0.8rem;}}
-.price {{font-weight:800; font-size:1.15rem; color:#282C3F;}}
-.save {{color:#1B7F45; font-size:0.78rem; font-weight:700;}}
-.veg, .nonveg {{display:inline-block; width:11px; height:11px; border:1.5px solid; border-radius:2px; margin-right:5px; position:relative; top:1px;}}
-.veg {{border-color:#1B7F45; background: radial-gradient(circle,#1B7F45 35%,transparent 40%);}}
-.nonveg {{border-color:#C0392B; background: radial-gradient(circle,#C0392B 35%,transparent 40%);}}
-.small {{font-size:0.74rem; color:#93959F;}}
-.banner {{background:#FFF7F0; border:1px dashed {ORANGE}; border-radius:14px; padding:10px 12px; font-size:0.82rem; margin:6px 0;}}
-div[data-testid="stElementContainer"]:has(.stButton), div[data-testid="stElementContainer"]:has(.stFormSubmitButton),
-div[data-testid="stElementContainer"]:has(.stDownloadButton),
-.stButton, .stFormSubmitButton, .stDownloadButton, .stButton div, .stFormSubmitButton div, .stButton button, .stFormSubmitButton button
-  {{width: 100% !important;}}
-div[class*="st-key-ex_"], div[class*="st-key-ex_"] .stButton, div[class*="st-key-ex_"] div, div[class*="st-key-ex_"] button
-  {{width: auto !important;}}
-[data-testid="stHeaderActionElements"], .stMarkdown a.anchor-link {{display: none !important;}}
-.st-key-navbar button {{font-size:0.68rem; padding: 0.25rem 0.1rem; border-radius: 10px; white-space: nowrap;}}
-.st-key-walkthrough_help {{display:flex; justify-content:flex-end; margin-top:-4px;}}
-.st-key-walkthrough_help button {{width:2.2rem !important; height:2.2rem; border-radius:50%; padding:0;}}
-.st-key-fbbar {{position: fixed; bottom: 0; left: 50%; right: auto; transform:translateX(-50%); z-index: 999;
-  background: #fff; width:100%; max-width:1000px; box-sizing:border-box; margin: 0 auto; padding: 8px 12px 12px;
-  box-shadow: 0 -4px 14px rgba(0,0,0,0.08); border-radius: 16px 16px 0 0;}}
-.st-key-fbbar button {{background: #282C3F !important; color: #fff !important; border: none !important;}}
-.block-container {{padding-bottom: 6rem !important;}}
-.st-key-navbar {{position: sticky; top: 0; z-index: 99; background: white; padding: 4px 0 6px;}}
-div[data-testid="stForm"] {{width:100%; max-width:760px; margin-left:auto; margin-right:auto;}}
-.st-key-results_grid div[data-testid="stHorizontalBlock"] {{flex-wrap:nowrap !important; gap:0.75rem;}}
-.st-key-results_grid div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
-.st-key-results_grid div[data-testid="stHorizontalBlock"] > div[data-testid="column"]
-  {{min-width:0 !important; width:auto !important; flex:1 1 0 !important;}}
-@media (max-width: 639px) {{
-  .block-container {{max-width:none; width:100%; padding-left:0.75rem; padding-right:0.75rem;}}
-  .topbar {{margin:-0.75rem -0.75rem 8px;}}
-  .st-key-fbbar {{width:100%; max-width:100%;}}
-  div[data-testid="stHorizontalBlock"] {{flex-wrap:wrap !important;}}
-  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
-  div[data-testid="stHorizontalBlock"] > div[data-testid="column"]
-    {{min-width:0 !important; width:100% !important; flex:1 1 100% !important;}}
-  .st-key-navbar div[data-testid="stHorizontalBlock"] {{flex-wrap:nowrap !important; gap:0.2rem;}}
-  .st-key-navbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
-  .st-key-navbar div[data-testid="stHorizontalBlock"] > div[data-testid="column"]
-    {{width:auto !important; flex:1 1 0 !important;}}
-  [class*="st-key-cart_quantity_"] div[data-testid="stHorizontalBlock"] {{flex-wrap:nowrap !important;}}
-  [class*="st-key-cart_quantity_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
-  [class*="st-key-cart_quantity_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"]
-    {{width:auto !important; flex:1 1 0 !important;}}
-  .st-key-navbar button {{font-size:0.62rem; padding:0.22rem 0.05rem; white-space:normal;
-    min-height:2.6rem; line-height:1.05;}}
-  .st-key-navbar button .stMarkdownEllipsis {{overflow:visible !important;}}
-  .st-key-navbar button p {{white-space:normal !important; overflow-wrap:anywhere;}}
-}}
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
+:root { color-scheme: dark; --bg:#080808; --panel:#111111; --panel2:#171717; --line:#292929; --ink:#f0eee9; --muted:#92908b; --accent:#ff4d1c; }
+html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"] {background:var(--bg)!important; color:var(--ink)!important;}
+[data-testid="stAppViewContainer"] {background-image: radial-gradient(ellipse at 50% 0%, rgba(255,77,28,.09), transparent 42%), linear-gradient(180deg,#080808 0%,#0a0a0a 100%)!important;}
+#MainMenu, header[data-testid="stHeader"], footer, [data-testid="stToolbar"] {visibility:hidden;height:0;}
+.block-container {max-width:1440px;width:100%;box-sizing:border-box;padding:1.25rem clamp(1rem,4vw,4rem) 6rem;}
+html, body, [class*="css"], [data-testid="stMarkdownContainer"] {font-family:'Manrope',Arial,sans-serif!important;color:var(--ink);}
+[data-testid="stMarkdownContainer"] p, [data-testid="stCaptionContainer"] {color:#b5b2ac;}
+h1,h2,h3,h4 {color:var(--ink)!important;letter-spacing:-.045em!important;}
+h1,h2 {font-family:'Playfair Display',Georgia,serif!important;font-weight:500!important;}
+hr {border-color:var(--line)!important;}
+div[data-testid="stHorizontalBlock"] {gap:.8rem;}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button {border-radius:999px!important;border:1px solid #414141!important;background:#171717!important;color:#f2f0ec!important;font-weight:650!important;min-height:2.65rem;transition:all .22s ease;}
+.stButton>button:hover,.stFormSubmitButton>button:hover,.stDownloadButton>button:hover {border-color:var(--accent)!important;color:white!important;background:#24201e!important;transform:translateY(-2px);}
+.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"] {background:var(--accent)!important;border-color:var(--accent)!important;color:#080808!important;}
+.stButton>button[kind="primary"]:hover,.stFormSubmitButton>button[kind="primary"]:hover {background:#ff6a42!important;}
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stForm"] {background:rgba(17,17,17,.78)!important;border:1px solid var(--line)!important;border-radius:16px!important;}
+[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input,[data-testid="stTextArea"] textarea,[data-testid="stSelectbox"] div[data-baseweb="select"],[data-testid="stTimeInput"] input {background:#101010!important;color:var(--ink)!important;border-color:#373737!important;border-radius:10px!important;}
+[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"] {background:#171717!important;color:var(--ink)!important;}
+[data-testid="stCheckbox"] label,[data-testid="stRadio"] label,[data-testid="stWidgetLabel"] p {color:#d0cdc7!important;}
+[data-testid="stProgress"]>div>div {background:#282828!important;}
+[data-testid="stProgress"] [data-testid="stProgressBar"] {background:var(--accent)!important;}
+.topbar {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 0 18px;margin:0 0 28px;color:var(--ink);background:transparent!important;}
+.topbar .t {font-size:1.1rem;font-weight:800;letter-spacing:-.05em;color:var(--ink);}
+.topbar .s {font:10px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#85817b;margin-top:5px;}
+.pill {display:inline-block;color:var(--accent);border:1px solid #6b2b1c;border-radius:999px;padding:3px 8px;font:9px 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-left:8px;vertical-align:middle;}
+.chip {display:inline-block;background:#21140f;color:#ff8a68;border:1px solid #512719;border-radius:999px;padding:3px 10px;font:10px 'DM Mono',monospace;margin:3px 5px 3px 0;}
+.chip.g {background:#102018;color:#8ed5a7;border-color:#244a32}.chip.r {background:#241211;color:#ff9c8a;border-color:#54241e}.chip.b {background:#151a20;color:#a9c5df;border-color:#293c50}
+.dish {font-weight:700;font-size:1rem;color:var(--ink)} .sub,.small {color:var(--muted);font-size:.78rem}.price {font-weight:800;font-size:1.2rem;color:var(--ink)} .save {color:#8ed5a7;font-size:.78rem;font-weight:700}
+.veg,.nonveg {display:inline-block;width:11px;height:11px;border:1.5px solid;border-radius:2px;margin-right:5px;position:relative;top:1px}.veg{border-color:#4ca66a;background:radial-gradient(circle,#4ca66a 35%,transparent 40%)}.nonveg{border-color:#e36c55;background:radial-gradient(circle,#e36c55 35%,transparent 40%)}
+.banner {background:#1a120f;border:1px solid #512719;border-radius:12px;padding:12px 14px;font-size:.82rem;margin:8px 0;color:#d9c7be}
+[data-testid="stHeaderActionElements"],.stMarkdown a.anchor-link {display:none!important;}
+.st-key-navbar {position:sticky;top:0;z-index:99;background:rgba(8,8,8,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:8px 0 12px;margin-bottom:28px;}
+.st-key-navbar button {font:10px 'DM Mono',monospace!important;text-transform:uppercase;letter-spacing:.08em;border:0!important;background:transparent!important;color:#aaa!important;border-radius:4px!important;}
+.st-key-navbar button:hover {color:var(--accent)!important;}
+.st-key-fbbar {position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:999;background:#101010;width:100%;max-width:1440px;box-sizing:border-box;margin:0 auto;padding:10px 20px 14px;border-top:1px solid var(--line);}
+.st-key-fbbar button {background:var(--accent)!important;color:#080808!important;border:0!important;}
+.block-container {padding-bottom:6rem!important;}
+div[data-testid="stForm"] {width:100%;max-width:100%;margin:0 auto;}
+.st-key-results_grid div[data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:.9rem;}
+.st-key-results_grid div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"],.st-key-results_grid div[data-testid="stHorizontalBlock"]>div[data-testid="column"] {min-width:0!important;width:auto!important;flex:1 1 0!important;}
+.hero-kicker {font:10px 'DM Mono',monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin:8px 0 18px;}
+.hero-title {font-family:'Playfair Display',Georgia,serif;font-size:clamp(3.2rem,8vw,7.6rem);line-height:.91;letter-spacing:-.065em;color:#f3f0e9;max-width:1050px;margin:0 0 22px;}
+.hero-title em {color:var(--accent);font-style:normal;}
+.hero-copy {font-size:clamp(1rem,1.6vw,1.25rem);color:#96928c;max-width:560px;line-height:1.65;margin-bottom:28px;}
+.section-tag {font:10px 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);}
+@media(max-width:700px){.block-container{padding-left:1rem;padding-right:1rem}.topbar{display:block}.hero-title{font-size:clamp(3rem,16vw,5rem)}.st-key-navbar button{font-size:8px!important}.st-key-fbbar{padding:8px}}
+
+/* Neat product polish: calmer hierarchy, consistent spacing and editorial imagery */
+:root { --bg:#0b0b0c; --panel:#141416; --panel2:#1b1b1e; --line:#29292d; --ink:#f5f3ef; --muted:#a5a19b; --accent:#fc8019; }
+[data-testid="stAppViewContainer"] {background-image:radial-gradient(ellipse at 82% 2%,rgba(252,128,25,.10),transparent 32%),linear-gradient(180deg,#0b0b0c 0%,#0e0e10 100%)!important;}
+.block-container {max-width:1320px!important;padding-top:1.1rem!important;padding-left:clamp(1rem,4vw,3.5rem)!important;padding-right:clamp(1rem,4vw,3.5rem)!important;}
+.topbar {padding-bottom:14px!important;margin-bottom:18px!important;}
+.topbar .t {font-size:1.05rem!important;letter-spacing:-.035em!important;}
+.st-key-navbar {border:1px solid #242428!important;border-radius:14px!important;padding:7px 10px!important;margin-bottom:30px!important;}
+.st-key-navbar button {font-size:10px!important;letter-spacing:.04em!important;min-height:2.25rem!important;}
+.stButton>button,.stFormSubmitButton>button {min-height:2.7rem!important;font-size:.88rem!important;}
+[data-testid="stVerticalBlockBorderWrapper"] {background:linear-gradient(145deg,rgba(24,24,27,.96),rgba(16,16,18,.96))!important;border-color:#2c2c30!important;border-radius:16px!important;}
+[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3 {letter-spacing:-.035em!important;}
+.hero-kicker,.section-tag {color:#fc8019!important;}
+.hero-title {font-family:'Manrope',Arial,sans-serif!important;font-weight:800!important;letter-spacing:-.075em!important;line-height:.94!important;font-size:clamp(3rem,6.5vw,6.2rem)!important;}
+.hero-title em {color:#fc8019!important;}
+.editorial-hero {display:grid;grid-template-columns:1.08fr .92fr;gap:clamp(24px,4vw,56px);align-items:center;margin:18px 0 28px;}
+.editorial-copy {min-width:0;}
+.editorial-copy .hero-kicker {margin-top:0;}
+.editorial-copy .hero-title {margin-bottom:18px;}
+.editorial-copy .hero-copy {max-width:530px;margin-bottom:20px;}
+.hero-visual {position:relative;min-height:390px;height:clamp(300px,38vw,470px);overflow:hidden;border-radius:22px;border:1px solid #38312d;background:#21130d;box-shadow:0 24px 70px rgba(0,0,0,.36);}
+.hero-visual:before {content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.02) 30%,rgba(0,0,0,.72) 100%),url('https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1400&q=85') center/cover;transform:scale(1.015);}
+.hero-visual:after {content:'';position:absolute;inset:0;background:linear-gradient(125deg,rgba(252,128,25,.18),transparent 48%);pointer-events:none;}
+.hero-visual-label {position:absolute;z-index:1;left:22px;right:22px;bottom:20px;display:flex;align-items:end;justify-content:space-between;gap:12px;}
+.hero-visual-label strong {display:block;color:#fff;font-size:clamp(1.25rem,2.2vw,2rem);line-height:1.05;letter-spacing:-.04em;}
+.hero-visual-label span {font:10px 'DM Mono',monospace;color:#f7c6a7;text-transform:uppercase;letter-spacing:.12em;}
+.feature-strip {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 34px;}
+.feature-tile {border:1px solid #29292d;border-radius:13px;padding:14px 16px;background:rgba(20,20,22,.8);}
+.feature-tile b {display:block;color:#f4f1ec;font-size:.88rem;margin-bottom:4px;}
+.feature-tile span {display:block;color:#9c9891;font-size:.75rem;line-height:1.5;}
+.food-photo-row {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 26px;}
+.food-photo {height:150px;border-radius:13px;overflow:hidden;position:relative;border:1px solid #303034;background:#1b1714;}
+.food-photo:before {content:'';position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .35s ease;}
+.food-photo:hover:before {transform:scale(1.05);}
+.food-photo:nth-child(1):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1563379091339-03246963d96c?auto=format&fit=crop&w=800&q=80');}
+.food-photo:nth-child(2):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80');}
+.food-photo:nth-child(3):before {background-image:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%),url('https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80');}
+.food-photo span {position:absolute;bottom:12px;left:14px;color:#fff;font-weight:750;font-size:.9rem;z-index:1;}
+.prototype-note {border:1px solid #49301f;background:rgba(252,128,25,.07);border-radius:12px;padding:12px 14px;color:#d9c8ba;font-size:.78rem;line-height:1.55;margin:18px 0;}
+@media(max-width:800px){.editorial-hero{grid-template-columns:1fr}.hero-visual{min-height:260px;height:300px}.feature-strip{grid-template-columns:1fr}.food-photo-row{grid-template-columns:1fr 1fr}.food-photo:nth-child(3){display:none}.hero-title{font-size:clamp(3rem,13vw,5rem)!important}}
+@media(max-width:520px){.food-photo-row{grid-template-columns:1fr}.food-photo:nth-child(2){display:none}.hero-visual{height:245px;min-height:245px}.st-key-navbar button{font-size:8px!important}}
+/* Phone-first refinements: Streamlit remains one app, with compact controls on narrow screens. */
+@media(max-width:760px){
+ .block-container{padding:0.75rem .8rem 6.5rem!important}
+ div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.55rem!important}
+ div[data-testid="stHorizontalBlock"]>div[data-testid="column"]{min-width:min(100%,260px)!important;flex:1 1 100%!important;width:100%!important}
+ .st-key-navbar{position:sticky;top:0;margin:0 -2px 18px!important;padding:6px!important;overflow-x:auto;white-space:nowrap}
+ .st-key-navbar div[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;min-width:max-content}
+ .st-key-navbar div[data-testid="column"]{min-width:104px!important;flex:0 0 auto!important}
+ .st-key-navbar button{font-size:9px!important;min-height:2.5rem!important;padding:.35rem .45rem!important}
+ .topbar{display:block!important}.topbar .s:last-child{display:none}
+ .hero-title{font-size:clamp(2.65rem,13vw,4.5rem)!important;line-height:.98!important}
+ .hero-copy{font-size:.98rem!important}
+ .hero-visual{height:250px!important;min-height:250px!important}
+ .feature-strip{grid-template-columns:1fr!important}
+ .food-photo-row{grid-template-columns:1fr 1fr!important}
+ .food-photo{height:125px!important}
+ .stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{width:100%;min-height:2.9rem!important}
+ .st-key-fbbar{padding:8px 12px calc(10px + env(safe-area-inset-bottom))!important}
+ iframe{max-width:100%!important}
+}
+@media(hover:none){.food-photo:hover:before{transform:none}.stButton>button:hover{transform:none}}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -164,7 +206,7 @@ def open_walkthrough():
 
 
 def page_intro(title, instruction):
-    st.markdown(f"### {title}")
+    st.markdown(f"<div class='section-tag'>/ {html.escape(title)}</div>", unsafe_allow_html=True)
     st.caption(instruction)
 
 
@@ -205,19 +247,18 @@ def college_label():
 
 
 def topbar(subtitle=None):
-    nick = f" · Hi {S.nickname}" if S.nickname else ""
-    badge = " ✅ verified student" if S.verified else ""
+    nick = f" · {S.nickname}" if S.nickname else ""
+    badge = " / VERIFIED" if S.verified else ""
     drop_point = S.drop_point
     if S.page == "order_done":
         order = getattr(S, "last_order", None)
         drop_point = order.get("drop") if order and any(item.get("slot") for item in order["items"]) else None
-    location = f"<div class='s'>📍 {drop_point} · sample restaurant data</div>" if drop_point else ""
-    st.markdown(f"<div class='topbar'><div class='t'>Swiggy Campus <span class='pill'>concept prototype</span></div>"
-                f"<div class='s'>🎓 {college_label()}{nick}{badge}</div>"
-                f"{location}"
-                + (f"<div class='s' style='margin-top:3px'>{subtitle}</div>" if subtitle else "") + "</div>",
-                unsafe_allow_html=True)
-    with st.expander("Change college", expanded=False):
+    location = f"<div class='s'>CAMPUS / {html.escape(str(drop_point))} · SAMPLE DATA</div>" if drop_point else ""
+    st.markdown(
+        f"<div class='topbar'><div><div class='t'>✳ FOOD FOR THOUGHT <span class='pill'>CAMPUS STUDIO</span></div>"
+        f"<div class='s'>A BETTER WAY TO EAT ON CAMPUS{html.escape(nick)}{badge}</div>{location}</div>"
+        f"<div class='s'>MUMBAI · EST. 2026</div></div>", unsafe_allow_html=True)
+    with st.expander("＋ CHANGE CAMPUS", expanded=False):
         current_index = COLLEGES.index(S.college) if S.college in COLLEGES else 0
         chosen = st.selectbox("Your college", COLLEGES, index=current_index, key="change_college",
                               help="Choose the campus used for nearby restaurants and delivery points.")
@@ -235,20 +276,19 @@ def topbar(subtitle=None):
             S.cart = []
             S.group = None
             al.log("change_college", college_label(), college=college_label())
-            st.toast("College changed. Cart and group cleared.")
+            st.toast("Campus changed. Cart and group cleared.")
             st.rerun()
     if S.page not in ("login", "verify", "walkthrough"):
-        st.button("?", key="walkthrough_help", help="Open the How it works guide.",
-                  on_click=open_walkthrough)
+        st.button("?", key="walkthrough_help", help="Open the How it works guide.", on_click=open_walkthrough)
 
 
 def navbar():
     with st.container(key="navbar"):
-        cols = st.columns(5)
-        items = [("🏠", "Home", "home"), ("👥", "Group", "group"), ("💰", "Budget", "budget"),
-                 ("🛒", f"Cart {len(S.cart)}" if S.cart else "Cart", "cart"), ("⭐", "Feedback", "feedback")]
-        for c, (icon, label, page) in zip(cols, items):
-            c.button(f"{icon} {label}", key=f"nav_{page}", on_click=go, args=(page,), type="secondary")
+        cols = st.columns(6)
+        items = [("Home", "home"), ("Food Map", "map"), ("Group", "group"),
+                 ("Budget", "budget"), (f"Cart {len(S.cart)}" if S.cart else "Cart", "cart"), ("Feedback", "feedback")]
+        for c, (label, page) in zip(cols, items):
+            c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="secondary")
 
 
 def budget_meter():
@@ -271,32 +311,48 @@ def fee_breakdown(rt):
 
 # ------------------------------------------------------------------ pages
 def page_login():
-    st.markdown(f"<div class='topbar'><div class='t'>Swiggy Campus <span class='pill'>concept prototype</span></div>"
-                f"<div class='s'>A student mode for Swiggy · built for the Food For Thought 2.0 challenge</div></div>",
+    st.markdown("<div class='topbar'><div><div class='t'>✳ FOOD FOR THOUGHT <span class='pill'>CAMPUS EDITION</span></div>"
+                "<div class='s'>A SMARTER FOOD EXPERIENCE FOR STUDENTS</div></div><div class='s'>CONCEPT / 01</div></div>",
                 unsafe_allow_html=True)
-    page_intro("Welcome", "Choose a nickname and college to start exploring campus food.")
-    st.markdown(
-        "- 💰 **Set your limit:** every price is the *all-in* price, fees included\n"
-        "- ⭐ **Pick with confidence:** dishes rated by other students\n"
-        "- 🚶 **Get it the cheapest way:** pick up, dine in or Campus Drop (many orders, one rider, delivered at a fixed time to a campus point)\n"
-        "- 👥 **Better together:** group orders from different restaurants, auto split bill")
-    st.markdown("<div class='banner'>⚠️ <b>This is a student-made concept prototype, not the official Swiggy app.</b> "
-                "Restaurants, prices and reviews are fictional. No real orders or payments happen.<br><br>"
-                "To evaluate the idea, we record <b>which buttons you tap</b> and <b>your feedback</b>, linked only to the "
-                "nickname you choose. Please don't enter your real name or any personal details.</div>",
+    left, right = st.columns([1.05, .95], gap="large", vertical_alignment="center")
+    with left:
+        st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE</div>"
+                    "<div class='hero-title'>Good food.<br><em>Smarter</em> spending.</div>"
+                    "<div class='hero-copy'>Discover affordable meals around campus, compare the real price and make every food break count.</div>",
+                    unsafe_allow_html=True)
+        st.markdown("<div class='feature-strip'>"
+                    "<div class='feature-tile'><b>Find nearby</b><span>Explore campus food spots on one map.</span></div>"
+                    "<div class='feature-tile'><b>Spend smarter</b><span>Compare transparent all-in prices.</span></div>"
+                    "<div class='feature-tile'><b>Eat together</b><span>Plan group orders and split bills.</span></div>"
+                    "</div>", unsafe_allow_html=True)
+    with right:
+        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>GOOD FOOD, CLOSE BY</span><strong>Your next campus favourite.</strong></div><span>✳ F.F.T.</span></div></div>",
+                    unsafe_allow_html=True)
+    st.markdown("<div class='section-tag'>THE LITTLE THINGS THAT MAKE A GOOD FOOD RUN</div>", unsafe_allow_html=True)
+    icon_cols = st.columns(4)
+    icon_items = [("burger.svg", "Burgers"), ("takeaway.svg", "Takeaway"), ("basket.svg", "Food basket"), ("pin.svg", "Nearby spots")]
+    for col, (filename, label) in zip(icon_cols, icon_items):
+        with col:
+            st.image(f"assets/icons/{filename}", width=76)
+            st.caption(label)
+    st.markdown("<div class='prototype-note'><b>Prototype note:</b> This is a student-made concept, not the official Swiggy app. Restaurant names, prices, reviews and map pins are illustrative sample data. No real orders or payments are made. We record prototype interactions and feedback against the nickname you choose. Please do not enter personal details.</div>",
                 unsafe_allow_html=True)
-    with st.form("login", border=False):
-        nick = st.text_input("Pick a nickname", max_chars=24, placeholder="e.g. hostel_hungry",
-                             help="Use a nickname, not your real name.")
-        college_choice = st.selectbox("Your college", ["Select a college"] + COLLEGES,
-                                      help="This helps show nearby restaurants and campus drop points.")
-        other_college = ""
-        if college_choice == "Other":
-            other_college = st.text_input("College name", max_chars=80, placeholder="Enter your college",
-                                          help="Enter the college or campus you attend.")
-        agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
-                            help="Your nickname, taps and feedback are stored for prototype research.")
-        ok = st.form_submit_button("Continue", type="primary", help="Continue to the short guide.")
+    with st.container(border=True):
+        st.markdown("### Get started")
+        st.caption("Choose a nickname and your campus to explore the prototype.")
+        with st.form("login", border=False):
+            nick = st.text_input("Pick a nickname", max_chars=24, placeholder="e.g. hostel_hungry",
+                                 help="Use a nickname, not your real name.")
+            college_choice = st.selectbox("Your college", ["Select a college"] + COLLEGES,
+                                          help="This helps show nearby restaurants and campus drop points.")
+            other_college = ""
+            if college_choice == "Other":
+                other_college = st.text_input("College name", max_chars=80, placeholder="Enter your college",
+                                              help="Enter the college or campus you attend.")
+            agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
+                                help="Your nickname, taps and feedback are stored for prototype research.")
+            ok = st.form_submit_button("Continue to Food For Thought →", type="primary",
+                                       help="Continue to the short guide.")
     if ok:
         if not nick.strip():
             st.error("Please enter a nickname.")
@@ -371,7 +427,27 @@ def page_walkthrough():
 def page_home():
     topbar()
     navbar()
-    page_intro("Home", "Choose who you are ordering with, then search by budget and the time you need food.")
+    hero_left, hero_right = st.columns([1.08, .92], gap="large", vertical_alignment="center")
+    with hero_left:
+        st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE / DISCOVER</div>"
+                    "<div class='hero-title'>Your campus.<br><em>Your cravings.</em></div>"
+                    "<div class='hero-copy'>Find food that fits your taste, time and budget. Compare real totals, explore nearby spots and make every break count.</div>",
+                    unsafe_allow_html=True)
+        st.markdown("<div class='section-tag'>FIND BETTER FOOD. SPEND WITH CONFIDENCE.</div>", unsafe_allow_html=True)
+    with hero_right:
+        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>MADE FOR CAMPUS LIFE</span><strong>Good food, closer than you think.</strong></div><span>✳ F.F.T.</span></div></div>",
+                    unsafe_allow_html=True)
+    st.markdown("<div class='feature-strip'>"
+                "<div class='feature-tile'><b>01 / Discover</b><span>Explore food spots around your campus.</span></div>"
+                "<div class='feature-tile'><b>02 / Compare</b><span>See transparent, all-in meal prices.</span></div>"
+                "<div class='feature-tile'><b>03 / Save</b><span>Find smarter ways to eat with friends.</span></div>"
+                "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='food-photo-row'>"
+                "<div class='food-photo'><span>Comfort meals</span></div>"
+                "<div class='food-photo'><span>Pizza breaks</span></div>"
+                "<div class='food-photo'><span>Campus snacks</span></div>"
+                "</div>", unsafe_allow_html=True)
+    page_intro("01 / FIND YOUR FOOD", "Choose who you are ordering with, then search by budget and the time you need food.")
     spent = month_spent()
     budget_used = show_used_budget_banner("home_budget_update_used")
     base = now()
@@ -1269,6 +1345,170 @@ def page_plan():
         st.toast("Lunches scheduled for 1 PM, Mon–Fri (simulated) 🗓")
 
 
+
+# ------------------------------------------------------------------ campus food map
+CAMPUS_MAP_CENTRES = {
+    "NMIMS MPSTME (Vile Parle)": (19.1030, 72.8360),
+    "IIT Bombay (Powai)": (19.1334, 72.9133),
+    "University of Mumbai (Kalina)": (19.0728, 72.8628),
+    "St. Xavier's College (Fort)": (18.9430, 72.8310),
+}
+
+
+def restaurant_map_position(rid, restaurant, centre):
+    """Create clearly illustrative map positions at each restaurant's stated campus distance."""
+    import math
+    ids = sorted(RESTAURANTS)
+    angle = (ids.index(rid) * 137.508) % 360
+    distance_km = float(restaurant.get("dist", 0.5))
+    lat0, lon0 = centre
+    lat = lat0 + (distance_km / 111.0) * math.cos(math.radians(angle))
+    lon = lon0 + (distance_km / (111.0 * math.cos(math.radians(lat0)))) * math.sin(math.radians(angle))
+    return lat, lon
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def fetch_osm_food_places(lat: float, lon: float, radius_m: int):
+    """Fetch real OpenStreetMap food POIs around a campus. Returns [] if Overpass is unavailable."""
+    query = f"""[out:json][timeout:18];
+    (node[amenity~"^(restaurant|cafe|fast_food|food_court|ice_cream)"](around:{radius_m},{lat},{lon});
+     way[amenity~"^(restaurant|cafe|fast_food|food_court|ice_cream)"](around:{radius_m},{lat},{lon});
+     relation[amenity~"^(restaurant|cafe|fast_food|food_court|ice_cream)"](around:{radius_m},{lat},{lon});
+     node[shop~"^(bakery|confectionery)"](around:{radius_m},{lat},{lon});
+     way[shop~"^(bakery|confectionery)"](around:{radius_m},{lat},{lon}););
+    out center tags;"""
+    try:
+        response = requests.post("https://overpass-api.de/api/interpreter", data=query,
+                                 headers={"User-Agent": "FoodForThoughtStudentPrototype/1.0"}, timeout=22)
+        response.raise_for_status()
+        elements = response.json().get("elements", [])
+    except (requests.RequestException, ValueError, TypeError):
+        return []
+    places, seen = [], set()
+    for item in elements:
+        tags = item.get("tags", {})
+        name = tags.get("name") or tags.get("brand") or tags.get("operator")
+        if not name:
+            continue
+        coords = (item.get("lat"), item.get("lon")) if item.get("type") == "node" else (
+            item.get("center", {}).get("lat"), item.get("center", {}).get("lon"))
+        if not all(coords):
+            continue
+        key = (name.strip().lower(), round(float(coords[0]), 5), round(float(coords[1]), 5))
+        if key in seen:
+            continue
+        seen.add(key)
+        amenity = tags.get("amenity") or tags.get("shop") or "food"
+        cuisine = tags.get("cuisine", "").replace(";", ", ").replace("_", " ")
+        places.append({"name": name.strip(), "kind": amenity.replace("_", " ").title(),
+                       "cuisine": cuisine, "lat": float(coords[0]), "lon": float(coords[1]),
+                       "opening_hours": tags.get("opening_hours", ""),
+                       "website": tags.get("website") or tags.get("contact:website", ""),
+                       "phone": tags.get("phone") or tags.get("contact:phone", ""),
+                       "osm_type": item.get("type", "node"), "osm_id": item.get("id")})
+    return sorted(places, key=lambda x: x["name"].lower())
+
+
+def google_maps_url(place):
+    """Google Maps directions/search link for a real OSM place."""
+    import urllib.parse
+    query = f"{place['name']} {place['lat']},{place['lon']}"
+    return "https://www.google.com/maps/dir/?api=1&destination=" + urllib.parse.quote(query)
+
+
+def page_map():
+    topbar()
+    navbar()
+    st.markdown("<div class='hero-kicker'>EXPLORE / CAMPUS FOOD MAP</div>"
+                "<div class='hero-title'>Good food.<br><em>Closer than you think.</em></div>"
+                "<div class='hero-copy'>Find real food places mapped around your campus, then open Google Maps for turn-by-turn directions.</div>",
+                unsafe_allow_html=True)
+    page_intro("CAMPUS FOOD MAP", "Real nearby places are sourced from OpenStreetMap community data. Google Maps opens for navigation.")
+
+    if S.college == "Other":
+        st.warning("Choose one of the supported campuses in Change Campus to search nearby places.")
+        return
+
+    centre = CAMPUS_MAP_CENTRES.get(S.college, CAMPUS_MAP_CENTRES["NMIMS MPSTME (Vile Parle)"])
+    f1, f2 = st.columns([1, 1])
+    radius = f1.selectbox("Search radius", [500, 1000, 1500, 2000, 3000], index=3,
+                          format_func=lambda x: f"Within {x/1000:g} km", key="map_radius_real")
+    map_style = f2.selectbox("Map style", ["Light", "Dark"], index=0, key="map_style_real")
+    st.caption("Campus centre is an approximate reference point. Restaurant listings depend on OpenStreetMap coverage and may be incomplete or outdated.")
+
+    with st.spinner("Finding nearby food places…"):
+        real_places = fetch_osm_food_places(centre[0], centre[1], radius)
+
+    if not real_places:
+        st.warning("Live nearby-place data could not be loaded right now. Check your internet connection and try again. The demo restaurant list is still available below, but its pins are illustrative—not real addresses.")
+    else:
+        st.markdown(f"<span class='chip g'>LIVE OSM RESULTS</span> <span class='sub'>{len(real_places)} named places found · refreshes every 15 minutes</span>", unsafe_allow_html=True)
+        map_tiles = "CartoDB positron" if map_style == "Light" else "CartoDB dark_matter"
+        map_obj = folium.Map(location=centre, zoom_start=16, tiles=map_tiles, control_scale=True)
+        folium.Circle(location=centre, radius=radius, color="#fc8019", weight=2,
+                      fill=True, fill_opacity=.035, tooltip=f"{radius} m search radius").add_to(map_obj)
+        folium.Marker(location=centre, tooltip="Selected campus",
+                      popup=folium.Popup(html.escape(S.college), max_width=260),
+                      icon=folium.Icon(color="orange", icon="graduation-cap", prefix="fa")).add_to(map_obj)
+        for place in real_places:
+            title = html.escape(place["name"])
+            details = html.escape(place["kind"] + (" · " + place["cuisine"] if place["cuisine"] else ""))
+            popup = (f"<div style='font-family:Arial;min-width:180px;color:#171717'><b>{title}</b><br>"
+                     f"{details}<br><a href='{google_maps_url(place)}' target='_blank'>Directions in Google Maps ↗</a></div>")
+            folium.Marker((place["lat"], place["lon"]), tooltip=place["name"],
+                          popup=folium.Popup(popup, max_width=280),
+                          icon=folium.Icon(color="orange", icon="cutlery", prefix="fa")).add_to(map_obj)
+        map_left, list_right = st.columns([1.35, 1], gap="large")
+        with map_left:
+            st_folium(map_obj, height=520, width=None, key="real_campus_food_map",
+                      returned_objects=["last_object_clicked_popup"])
+        with list_right:
+            st.markdown("### Nearby places")
+            st.caption("Select Directions to navigate in Google Maps.")
+            for i, place in enumerate(real_places):
+                with st.container(border=True):
+                    st.markdown(f"**{html.escape(place['name'])}**")
+                    st.caption(place["kind"] + (f" · {place['cuisine']}" if place["cuisine"] else ""))
+                    if place["opening_hours"]:
+                        st.caption(f"Listed hours: {place['opening_hours']}")
+                    if place["website"]:
+                        st.markdown(f"[Website ↗]({place['website']})")
+                    st.link_button("Directions in Google Maps ↗", google_maps_url(place), use_container_width=True,
+                                   key=f"real_place_directions_{i}")
+        st.caption("Source: OpenStreetMap contributors. Listings are community-maintained; verify hours and availability with the venue.")
+
+    with st.expander("Explore Food For Thought sample menus (illustrative campus demo)", expanded=not bool(real_places)):
+        st.markdown("<div class='banner'>These are prototype restaurant/menu examples, not verified real-world places. Their map pins and prices must not be used for navigation.</div>", unsafe_allow_html=True)
+        now_dt = now()
+        cuisine_options = ["All cuisines"] + sorted({r["cuisine"].split(",")[0] for r in RESTAURANTS.values()})
+        c1, c2 = st.columns(2)
+        cuisine = c1.selectbox("Sample cuisine", cuisine_options, key="map_demo_cuisine")
+        demo_radius = c2.selectbox("Sample radius", [0.5, 1.0, 1.5, 2.0, 3.0], index=3,
+                                   format_func=lambda x: f"Within {x:g} km", key="map_demo_radius")
+        candidates = []
+        for rid, rest in RESTAURANTS.items():
+            min_price = min((d["price"] for d in DISHES.values() if d["rest"] == rid), default=None)
+            if rest["dist"] <= demo_radius and (cuisine == "All cuisines" or rest["cuisine"].startswith(cuisine)):
+                candidates.append((rid, rest, min_price, is_open(rest, now_dt)))
+        for rid, rest, min_price, currently_open in sorted(candidates, key=lambda x: x[1]["dist"]):
+            with st.container(border=True):
+                st.markdown(f"**{rest['name']}** · From {rupees(min_price)}")
+                st.caption(f"{rest['cuisine']} · illustrative distance {rest['dist']:.1f} km · {'Demo open status' if currently_open else 'Demo closed status'}")
+                if st.button("View sample food options", key=f"map_demo_view_{rid}", use_container_width=True):
+                    S.map_selected_restaurant = rid
+                    st.rerun()
+        selected_rid = getattr(S, "map_selected_restaurant", None)
+        if selected_rid in RESTAURANTS:
+            rest = RESTAURANTS[selected_rid]
+            st.markdown(f"#### {rest['name']} · Sample menu")
+            for did, dish in DISHES.items():
+                if dish["rest"] == selected_rid:
+                    st.write(f"{dish['name']} — {rupees(dish['price'])}")
+                    if st.button("View dish", key=f"map_demo_dish_{did}"):
+                        go("dish", sel=did)
+                        st.rerun()
+
+
 def page_feedback():
     if S.feedback_done:
         go("thanks")
@@ -1392,6 +1632,6 @@ else:
      "results": page_results, "dish": page_dish,
      "cart": page_cart, "order_done": page_order_done, "group": page_group, "budget": page_budget,
      "hangout": page_group, "plan": page_plan, "feedback": page_feedback,
-     "dish_reviews": page_dish_reviews, "thanks": page_thanks,
+     "dish_reviews": page_dish_reviews, "thanks": page_thanks, "map": page_map,
      }.get(S.page, page_home)()
     feedback_nudges()

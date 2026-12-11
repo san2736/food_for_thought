@@ -1,6 +1,6 @@
 # Swiggy Campus mode: concept prototype
 
-A mobile-first Streamlit prototype of **Swiggy Campus mode**, a student mode for Swiggy, built for the
+A polished, mobile-first Streamlit prototype of **Swiggy Campus mode**, a student mode for Swiggy, built for the
 **Swiggy Food For Thought 2.0** challenge. It's meant to be shared in class groups to test whether students like the idea.
 Every tap and the feedback form are logged to a **Google Sheet, one row per user**. Dish reviews are public and
 saved separately, one review per row in the Sheet's `reviews` tab.
@@ -108,3 +108,32 @@ Notes:
 The structured search is a prototype stand-in for an AI assistant. In the real product, the assistant could call
 Swiggy's MCP tools (restaurant and menu search, cart, slots, checkout) to turn
 "dinner for 4 under ₹150 each before 10 PM" into a ready group cart.
+
+
+## Campus Food Map (demo)
+
+The app includes a refined dark-theme interface and an interactive map under **Food Map** in the navigation. The landing and home screens use editorial food imagery loaded from Unsplash (an internet connection is required for those remote images). It supports the four sample campuses listed in the college selector and filters by cuisine, campus radius and open-now status. Restaurant pins show sample menu starting prices and a menu snapshot.
+
+**Important demo-data note:** restaurant names, menus, ratings and distances are fictional sample data. Map pins are illustrative placements around the selected campus based on the sample distance values; they are not verified restaurant addresses or live business listings. Replace these with verified restaurant coordinates and current menu data before presenting the map as a real-world locator. Map tiles require an internet connection.
+
+## Updated mobile + live campus map edition
+
+This edition adds phone-focused responsive styling, hover/tap-friendly interactions, a small set of custom orange food illustrations in `assets/icons/`, and a live nearby-food lookup on the Food Map page.
+
+### Real map and Google Maps navigation
+- Nearby named food places are queried from OpenStreetMap's Overpass API around the selected supported campus.
+- Map markers and the nearby list use coordinates returned by OpenStreetMap; the Directions button opens Google Maps with that destination.
+- No Google Maps API key is needed for the external directions link. This is not an embedded Google Maps SDK map.
+- OpenStreetMap coverage can be incomplete, hours/venue details may be missing or outdated, and Overpass may occasionally be unavailable or rate-limited.
+- The sample Food For Thought restaurant/menu data remains in an expander and is explicitly labelled illustrative. It must not be used for navigation.
+
+### Run locally
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+For the best mobile check, open the local/network Streamlit URL on your phone while the phone and computer are on the same Wi-Fi. Streamlit's mobile layout is responsive, but this is still a Streamlit web app rather than a native Android/iOS app.
