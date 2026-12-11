@@ -186,11 +186,17 @@ def topbar(subtitle=None):
             st.rerun()
 
 
+def cart_label():
+    """'Cart' when empty, otherwise 'Cart (n)' with the total number of items (quantities included)."""
+    count = sum(int(it.get("quantity", 1)) for it in S.cart)
+    return f"Cart ({count})" if count else "Cart"
+
+
 def navbar():
     with st.container(key="navbar"):
         cols = st.columns(6)
         items = [("Home", "home"), ("Food Map", "map"), ("Group", "group"),
-                 ("Budget", "budget"), (f"Cart {len(S.cart)}" if S.cart else "Cart", "cart"), ("Feedback", "feedback")]
+                 ("Budget", "budget"), (cart_label(), "cart"), ("Feedback", "feedback")]
         for c, (label, page) in zip(cols, items):
             active = S.page == page or (page == "group" and S.page == "hangout")
             c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="primary" if active else "secondary")
